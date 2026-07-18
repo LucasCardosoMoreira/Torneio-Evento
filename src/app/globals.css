@@ -1,26 +1,144 @@
 @import "tailwindcss";
 
+/*
+ * EVENTO design tokens.
+ *
+ * Semantic tokens only — components must never hardcode hex values. The
+ * palette is taken from the official logo artwork: cyan → blue → purple →
+ * violet gradient, gold reserved for prestige (champion, grand final), on a
+ * near-black navy background.
+ */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background-primary: #060910;
+  --background-secondary: #0b111c;
+  --background-tertiary: #111a29;
+
+  --surface-primary: #101826;
+  --surface-secondary: #162132;
+  --surface-elevated: #1b2739;
+
+  --brand-cyan: #13d7f2;
+  --brand-blue: #168bff;
+  --brand-purple: #842fff;
+  --brand-violet: #9b27f0;
+  --brand-purple-dark: #5a20c9;
+
+  --brand-gold: #e8c55a;
+  --brand-gold-light: #f5df8a;
+  --brand-gold-dark: #b98a2f;
+
+  --text-primary: #f8fafc;
+  --text-secondary: #cbd5e1;
+  --text-muted: #8491a3;
+
+  --border-default: #263347;
+  --border-highlight: #3b4b65;
+
+  --success: #22c55e;
+  --warning: #f59e0b;
+  --danger: #ef4444;
+  --info: #16bce4;
+
+  --gradient-brand: linear-gradient(
+    90deg,
+    #13d7f2 0%,
+    #168bff 30%,
+    #842fff 70%,
+    #9b27f0 100%
+  );
+  --gradient-gold: linear-gradient(135deg, #f5df8a 0%, #e8c55a 45%, #b98a2f 100%);
 }
 
+/* Expose the tokens to Tailwind utilities (bg-surface-primary, text-muted…). */
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
+  --color-background-primary: var(--background-primary);
+  --color-background-secondary: var(--background-secondary);
+  --color-background-tertiary: var(--background-tertiary);
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --color-surface-primary: var(--surface-primary);
+  --color-surface-secondary: var(--surface-secondary);
+  --color-surface-elevated: var(--surface-elevated);
+
+  --color-brand-cyan: var(--brand-cyan);
+  --color-brand-blue: var(--brand-blue);
+  --color-brand-purple: var(--brand-purple);
+  --color-brand-violet: var(--brand-violet);
+  --color-brand-purple-dark: var(--brand-purple-dark);
+
+  --color-brand-gold: var(--brand-gold);
+  --color-brand-gold-light: var(--brand-gold-light);
+  --color-brand-gold-dark: var(--brand-gold-dark);
+
+  --color-text-primary: var(--text-primary);
+  --color-text-secondary: var(--text-secondary);
+  --color-text-muted: var(--text-muted);
+
+  --color-border-default: var(--border-default);
+  --color-border-highlight: var(--border-highlight);
+
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+  --color-info: var(--info);
+
+  --font-display: var(--font-display), system-ui, sans-serif;
+  --font-sans: var(--font-sans-body), system-ui, sans-serif;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--background-primary);
+  color: var(--text-primary);
+  font-family: var(--font-sans-body), system-ui, sans-serif;
+}
+
+/* Numbers in scores and standings must not jitter as they update. */
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.text-gradient-brand {
+  background: var(--gradient-brand);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Subtle circuit ambience, used only on brand moments (hero, empty states) —
+   never behind forms, tables or scores. */
+.circuit-bg {
+  background-color: var(--background-primary);
+  background-image:
+    linear-gradient(var(--border-default) 1px, transparent 1px),
+    linear-gradient(90deg, var(--border-default) 1px, transparent 1px);
+  background-size: 48px 48px;
+  background-position: center;
+  opacity: 1;
+  position: relative;
+}
+.circuit-bg::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    ellipse at center,
+    transparent 0%,
+    var(--background-primary) 75%
+  );
+  pointer-events: none;
+}
+
+*:focus-visible {
+  outline: 2px solid var(--brand-cyan);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

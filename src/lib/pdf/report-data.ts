@@ -1,0 +1,409 @@
+import { computeStandings } from "../formats/roundRobinDoubles/standings";
+import { computeGroupStandings } from "../formats/groupStage/standings";
+import { computeSwissStandings } from "../formats/swiss/standings";
+import { computeStagePodium, matchRowsToGroupResults } from "../formats/stageRanking";
+import { matchRowsToSwissResults } from "../formats";
+import type { GroupStageConfig } from "../formats/groupStage/types";
+import type { SwissConfig } from "../formats/swiss/types";
+import type {
+  GamePoolRow,
+  MatchRow,
+  PlayerRow,
+  RoundRobinDoublesConfig,
+  StageRow,
+  TournamentRow,
+} from "../supabase/types";
+
+export interface ReportStandingRow {
+  position: number;
+  name: string;
+  points: number;
+  wins: number;
+  losses: number;
+  extra?: string;
+}
+
+export interface ReportMatch {
+  externalId: string;
+  round: number;
+  position: number;
+  label: string;
+  game: string | null;
+  score: string | null;
+  winner: string | null;
+  group?: string;
+  participantA: string;
+  participantB: string;
+  participantASeed: number | null;
+  participantBSeed: number | null;
+  scoreHome: number | null;
+  scoreAway: number | null;
+  state: MatchRow["state"];
+  section?: "winners" | "losers" | "grandFinal";
+  isBye: boolean;
+  isThirdPlace: boolean;
+  nextMatchId: string | null;
+}
+
+export interface ReportStage {
+  name: string;
+  formatLabel: string;
+  status: string;
+  isElimination: boolean;
+  tables: { title: string; rows: ReportStandingRow[] }[];
+  matches: ReportMatch[];
+}
+
+export interface ReportStats {
+  totalMatches: number;
+  playedMatches: number;
+  totalPlayers: number;
+  totalStages: number;
+  mostUsedGame: string | null;
+  topWinner: string | null;
+  biggestScore: string | null;
+}
+
+export interface ReportPlayer {
+  name: string;
+  /** Data URI da foto, ou null. Ver o comentário de `avatarByPlayerId`. */
+  avatar: string | null;
+}
+
+export interface ReportData {
+  tournamentName: string;
+  status: string;
+  generatedAt: string;
+  stages: ReportStage[];
+  players: ReportPlayer[];
+  games: string[];
+  champion: string | null;
+  championAvatar: string | null;
+  runnerUp: string | null;
+  runnerUpAvatar: string | null;
+  third: string | null;
+  thirdAvatar: string | null;
+  stats: ReportStats;
+}
+
+const FORMAT_LABELS: Record<string, string> = {
+  round_robin_doubles: "Duplas rotativas",
+  fixed_doubles: "Duplas fixas em pontos corridos",
+  round_robin: "Pontos corridos",
+  single_elimination: "Mata-mata simples",
+  double_elimination: "Mata-mata duplo",
+  group_stage: "Fase de grupos",
+  swiss: "Sistema suíço",
+};
+
+const STATUS_LABELS: Record<string, string> = {
+  draft: "Rascunho",
+  in_progress: "Em andamento",
+  completed: "Concluído",
+  pending: "Não iniciada",
+};
+
+/**
+ * Turns the raw rows into everything the PDF prints.
+ *
+ * Deliberately does all the computing here rather than in the document: the
+ * PDF stays a dumb renderer, and the standings it prints come from the exact
+ * same engines the screen uses, so a report can never disagree with the app.
+ */
+export function buildReportData(
+  tournament: TournamentRow,
+  stages: StageRow[],
+  players: PlayerRow[],
+  matches: MatchRow[],
+  games: GamePoolRow[],
+  /**
+   * Foto de cada jogador **já embutida como data URI**, indexada pelo id do
+   * jogador no torneio.
+   *
+   * Tem de vir pronta, e não como URL: o PDF é montado no servidor e o
+   * @react-pdf busca sozinho qualquer endereço que receba em <Image src>.
+   * Quem baixa a foto é a rota, de um endereço que ela mesma constrói — aqui
+   * chegam só bytes.
+   */
+  avatarByPlayerId: Record<string, string> = {}
+): ReportData {
+  const nameById = Object.fromEntries(players.map((p) => [p.id, p.name]));
+  const seedById = Object.fromEntries(players.map((p) => [p.id, p.seed]));
+  const gameNameById = Object.fromEntries(games.map((g) => [g.id, g.name]));
+  const nameOf = (id: string | null) => (id ? nameById[id] ?? "-" : "-");
+  const participantNameOf = (id: string | null) =>
+    id ? nameById[id] ?? "Participante desconhecido" : "Aguardando definição";
+  const gameIdsOf = (match: MatchRow) => {
+    const detailedIds = (match.score_details ?? [])
+      .map((detail) => detail.gameId)
+      .filter((gameId): gameId is string => Boolean(gameId));
+    return detailedIds.length > 0
+      ? detailedIds
+      : match.game_id ? [match.game_id] : [];
+  };
+  const gamesOf = (match: MatchRow) => {
+    const detailedGames = (match.score_details ?? [])
+      .map((detail, index) => {
+        if (!detail.gameId) return null;
+        const label = detail.label.trim() || `Jogo ${index + 1}`;
+        return `${label}: ${gameNameById[detail.gameId] ?? "Jogo removido do torneio"}`;
+      })
+      .filter((description): description is string => Boolean(description));
+    if (detailedGames.length > 0) return detailedGames.join("\n");
+    return match.game_id ? gameNameById[match.game_id] ?? "Jogo removido do torneio" : null;
+  };
+
+  const reportStages: ReportStage[] = stages.map((stage) => {
+    const stageMatches = matches
+      .filter((m) => m.stage_id === stage.id)
+      .sort((a, b) => a.round - b.round || a.position - b.position);
+
+    const tables: ReportStage["tables"] = [];
+
+    if (stage.format_type === "round_robin_doubles") {
+      const config = stage.format_config as RoundRobinDoublesConfig;
+      const standings = computeStandings(
+        stageMatches.filter((m) => m.state === "done").map((m) => {
+          const p = m.participants as { teamA: [string, string]; teamB: [string, string] };
+          return {
+            teamA: p.teamA,
+            teamB: p.teamB,
+            winner: (m.winner as "teamA" | "teamB" | null) ?? null,
+            resultType: m.result_type,
+            scoreHome: m.score_data?.home,
+            scoreAway: m.score_data?.away,
+          };
+        }),
+        config
+      );
+      tables.push({
+        title: "Classificação",
+        rows: standings.map((s, i) => ({
+          position: i + 1,
+          name: nameOf(s.playerId),
+          points: s.points,
+          wins: s.wins,
+          losses: s.losses,
+        })),
+      });
+    }
+
+    if (stage.format_type === "group_stage") {
+      const config = stage.format_config as GroupStageConfig;
+      const results = matchRowsToGroupResults(stageMatches);
+      for (const group of stage.generated_data?.groups ?? []) {
+        const table = computeGroupStandings(group, results, config);
+        tables.push({
+          title: group.name,
+          rows: table.map((r) => ({
+            position: r.position,
+            name: nameOf(r.playerId),
+            points: r.points,
+            wins: r.wins,
+            losses: r.losses,
+            extra: `SG ${r.goalDiff > 0 ? "+" : ""}${r.goalDiff}`,
+          })),
+        });
+      }
+    }
+
+    if (stage.format_type === "swiss") {
+      const config = stage.format_config as SwissConfig;
+      const results = matchRowsToSwissResults(stageMatches);
+      const entrants = [
+        ...new Set(
+          stageMatches.flatMap((m) => {
+            const p = m.participants as { p0: string; p1: string | null };
+            return p.p1 ? [p.p0, p.p1] : [p.p0];
+          })
+        ),
+      ].map((id, i) => ({ id, seed: i + 1 }));
+      const standings = computeSwissStandings(entrants, results, config);
+      tables.push({
+        title: "Classificação",
+        rows: standings.map((s, i) => ({
+          position: i + 1,
+          name: nameOf(s.playerId),
+          points: s.points,
+          wins: s.wins,
+          losses: s.losses,
+          extra: `BH ${s.buchholz}`,
+        })),
+      });
+    }
+
+    const isRoundRobin = stage.format_type === "round_robin_doubles";
+
+    const isElimination =
+      stage.format_type === "single_elimination" || stage.format_type === "double_elimination";
+
+    const reportMatches: ReportMatch[] = stageMatches.map((m) => {
+      const isBye = Boolean((m.format_data as { isBye?: boolean })?.isBye);
+      let label: string;
+      let winner: string | null = null;
+      let participantA = "Aguardando definição";
+      let participantB = "Aguardando definição";
+      let participantASeed: number | null = null;
+      let participantBSeed: number | null = null;
+
+      if (isRoundRobin) {
+        const p = m.participants as { teamA: [string, string]; teamB: [string, string] };
+        participantA = p.teamA.map(nameOf).join(" + ");
+        participantB = p.teamB.map(nameOf).join(" + ");
+        label = `${participantA}  x  ${participantB}`;
+        if (m.winner) {
+          const team = m.winner === "teamA" ? p.teamA : p.teamB;
+          winner = team.map(nameOf).join(" + ");
+        }
+      } else {
+        const p = m.participants as { p0: string | null; p1: string | null };
+        participantA = participantNameOf(p.p0);
+        participantB = participantNameOf(p.p1);
+        participantASeed = p.p0 ? seedById[p.p0] ?? null : null;
+        participantBSeed = p.p1 ? seedById[p.p1] ?? null : null;
+        label = isBye ? `${participantA} (folga)` : `${participantA}  x  ${participantB}`;
+        winner = m.winner ? nameOf(m.winner) : null;
+      }
+
+      const groupIndex = (m.format_data as { groupIndex?: number })?.groupIndex;
+      const group =
+        groupIndex !== undefined
+          ? stage.generated_data?.groups?.find((g) => g.index === groupIndex)?.name
+          : undefined;
+
+      return {
+        externalId: m.external_id,
+        round: m.round,
+        position: m.position,
+        label,
+        game: gamesOf(m),
+        score: m.score_data?.display ?? null,
+        winner,
+        group,
+        participantA,
+        participantB,
+        participantASeed,
+        participantBSeed,
+        scoreHome: m.score_data?.home ?? null,
+        scoreAway: m.score_data?.away ?? null,
+        state: m.state,
+        section: isElimination
+          ? ((m.format_data as { bracketSection?: "winners" | "losers" | "grandFinal" })
+              .bracketSection ?? "winners")
+          : undefined,
+        isBye,
+        isThirdPlace: Boolean((m.format_data as { thirdPlace?: boolean }).thirdPlace),
+        nextMatchId:
+          (m.format_data as { nextMatchId?: string | null }).nextMatchId ??
+          (m.format_data as { winnerNextMatchId?: string | null }).winnerNextMatchId ??
+          null,
+      };
+    });
+
+    return {
+      name: stage.name,
+      formatLabel: FORMAT_LABELS[stage.format_type] ?? stage.format_type,
+      status: STATUS_LABELS[stage.status] ?? stage.status,
+      isElimination,
+      tables,
+      matches: reportMatches,
+    };
+  });
+
+  // Podium comes from the last stage that has any result at all — a partial
+  // report simply has no champion yet.
+  const lastPlayed = [...stages]
+    .reverse()
+    .find((s) => matches.some((m) => m.stage_id === s.id && m.state === "done"));
+
+  let champion: string | null = null;
+  let runnerUp: string | null = null;
+  let third: string | null = null;
+  let championAvatar: string | null = null;
+  let runnerUpAvatar: string | null = null;
+  let thirdAvatar: string | null = null;
+
+  if (lastPlayed && tournament.status === "completed") {
+    const podium = computeStagePodium(
+      lastPlayed.format_type,
+      matches.filter((m) => m.stage_id === lastPlayed.id),
+      lastPlayed.format_config,
+      lastPlayed.generated_data
+    );
+    const fotoDe = (id: string | null) => (id ? avatarByPlayerId[id] ?? null : null);
+    champion = podium.champion ? nameOf(podium.champion) : null;
+    championAvatar = fotoDe(podium.champion);
+    runnerUp = podium.runnerUp ? nameOf(podium.runnerUp) : null;
+    runnerUpAvatar = fotoDe(podium.runnerUp);
+    if (podium.sharedThird.length > 1) {
+      // Terceiro lugar compartilhado: são duas pessoas numa linha só, então
+      // não há uma foto que represente a frase.
+      third = `${podium.sharedThird.map(nameOf).join(" e ")} (compartilhado)`;
+    } else {
+      third = podium.third ? nameOf(podium.third) : null;
+      thirdAvatar = fotoDe(podium.third);
+    }
+  }
+
+  const gameUses = new Map<string, number>();
+  for (const m of matches) {
+    for (const gameId of gameIdsOf(m)) {
+      const name = gameNameById[gameId];
+      if (name) gameUses.set(name, (gameUses.get(name) ?? 0) + 1);
+    }
+  }
+  const mostUsedGame =
+    [...gameUses.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+
+  const winCounts = new Map<string, number>();
+  for (const m of matches) {
+    if (!m.winner) continue;
+    // Team wins are credited per player; individual wins to the player.
+    const p = m.participants as {
+      teamA?: [string, string];
+      teamB?: [string, string];
+      p0?: string | null;
+    };
+    if (p.teamA && p.teamB) {
+      const team = m.winner === "teamA" ? p.teamA : p.teamB;
+      for (const id of team) winCounts.set(id, (winCounts.get(id) ?? 0) + 1);
+    } else {
+      winCounts.set(m.winner, (winCounts.get(m.winner) ?? 0) + 1);
+    }
+  }
+  const topWinnerEntry = [...winCounts.entries()].sort((a, b) => b[1] - a[1])[0];
+  const topWinner = topWinnerEntry ? `${nameOf(topWinnerEntry[0])} (${topWinnerEntry[1]})` : null;
+
+  const scored = matches.filter((m) => m.score_data);
+  const biggest = scored.sort(
+    (a, b) =>
+      Math.abs(b.score_data!.home - b.score_data!.away) -
+      Math.abs(a.score_data!.home - a.score_data!.away)
+  )[0];
+
+  return {
+    tournamentName: tournament.name,
+    status: STATUS_LABELS[tournament.status] ?? tournament.status,
+    generatedAt: new Date().toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" }),
+    stages: reportStages,
+    players: players.map((p) => ({ name: p.name, avatar: avatarByPlayerId[p.id] ?? null })),
+    games: games.map((g) => g.name),
+    champion,
+    championAvatar,
+    runnerUp,
+    runnerUpAvatar,
+    third,
+    thirdAvatar,
+    stats: {
+      totalMatches: matches.length,
+      playedMatches: matches.filter(
+        (m) => m.state === "done" && !(m.format_data as { isBye?: boolean }).isBye
+      ).length,
+      totalPlayers: players.length,
+      totalStages: stages.length,
+      mostUsedGame,
+      topWinner,
+      biggestScore: biggest?.score_data?.display ?? null,
+    },
+  };
+}

@@ -1,65 +1,167 @@
-import Image from "next/image";
+"use client";
 
-export default function Home() {
+import { useEffect, useState, useCallback } from "react";
+import Link from "next/link";
+import { supabase } from "@/lib/supabase/client";
+import { ButtonLink } from "@/components/ui/button";
+import { Badge, Card, EmptyState, PageTitle, Skeleton, type BadgeTone } from "@/components/ui";
+import { EventoLogoFull } from "@/components/brand/logo";
+import type { StageRow, TournamentRow, TournamentStatus, FormatType, PlayerRow } from "@/lib/supabase/types";
+import { ConfirmationDialog } from "@/components/ui/confirmation-dialog";
+import { deleteTournament } from "@/lib/deletion";
+
+export const FORMAT_LABELS: Record<FormatType, string> = {
+  round_robin_doubles: "Duplas rotativas",
+  fixed_doubles: "Duplas fixas em pontos corridos",
+  round_robin: "Pontos corridos",
+  single_elimination: "Mata-mata simples",
+  double_elimination: "Mata-mata duplo",
+  group_stage: "Fase de grupos",
+  swiss: "Sistema suíço",
+};
+
+const STATUS: Record<TournamentStatus, { label: string; tone: BadgeTone }> = {
+  draft: { label: "Rascunho", tone: "neutral" },
+  in_progress: { label: "Em andamento", tone: "purple" },
+  completed: { label: "Concluído", tone: "success" },
+};
+
+export default function Dashboard() {
+  const [tournaments, setTournaments] = useState<TournamentRow[] | null>(null);
+  const [stages, setStages] = useState<StageRow[]>([]);
+  const [players, setPlayers] = useState<PlayerRow[]>([]);
+  const [deleting, setDeleting] = useState<TournamentRow | null>(null);
+  const [removing, setRemoving] = useState(false);
+  const [error, setError] = useState("");
+
+  const load = useCallback(async () => {
+    const [{ data: t }, { data: s }, { data: p }] = await Promise.all([
+      supabase.from("tournaments").select("*").order("created_at", { ascending: false }),
+      supabase.from("stages").select("*").order("position"),
+      supabase.from("players").select("id, tournament_id"),
+    ]);
+    setTournaments(t ?? []);
+    setStages(s ?? []);
+    setPlayers((p ?? []) as PlayerRow[]);
+  }, []);
+
+  async function confirmDelete() {
+    if (!deleting) return;
+    setRemoving(true);
+    setError("");
+    try {
+      await deleteTournament(deleting.id);
+      setDeleting(null);
+      load();
+    } catch {
+      setError("Não foi possível excluir o torneio. Tente novamente.");
+    } finally {
+      setRemoving(false);
+    }
+  }
+
+  useEffect(() => {
+    load();
+    const channel = supabase.channel("dashboard").on(
+      "postgres_changes", { event: "*", schema: "public", table: "tournaments" }, load
+    ).on("postgres_changes", { event: "*", schema: "public", table: "stages" }, load)
+      .on("postgres_changes", { event: "*", schema: "public", table: "players" }, load)
+      .subscribe();
+    return () => { supabase.removeChannel(channel); };
+  }, [load]);
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+    <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <PageTitle subtitle="Jogue. Compita. Conquiste.">Torneios</PageTitle>
+        <ButtonLink href="/torneios/novo">Criar torneio</ButtonLink>
+      </div>
+
+      {tournaments === null && (
+        <div className="mt-8 space-y-3">
+          <Skeleton className="h-20 w-full" />
+          <Skeleton className="h-20 w-full" />
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+      )}
+
+      {tournaments?.length === 0 && (
+        <div className="mt-8">
+          <div className="mx-auto mb-8 max-w-xs">
+            <EventoLogoFull />
+          </div>
+          <EmptyState
+            title="Nenhum torneio ainda"
+            description="Crie seu primeiro torneio: escolha os jogos, os jogadores e monte as fases do jeito que quiser."
+            action={<ButtonLink href="/torneios/novo">Criar torneio</ButtonLink>}
+          />
         </div>
-      </main>
-    </div>
+      )}
+
+      <ul className="mt-8 grid gap-3 sm:grid-cols-2">
+        {tournaments?.map((t) => {
+          const phases = stages.filter((s) => s.tournament_id === t.id);
+          const current = phases.find((s) => s.status === "in_progress");
+          const status = STATUS[t.status];
+
+          return (
+            <li key={t.id}>
+              <Card highlight={t.status === "in_progress"}>
+                <div className="flex items-start justify-between gap-3">
+                  <h2 className="font-display font-bold text-text-primary">{t.name}</h2>
+                  <Badge tone={status.tone}>{status.label}</Badge>
+                </div>
+                <p className="mt-2 text-sm text-text-secondary">
+                  {phases.length > 0
+                    ? `${phases.length} ${phases.length === 1 ? "fase" : "fases"} · ${phases
+                        .map((p) => FORMAT_LABELS[p.format_type])
+                        .join(" → ")}`
+                    : FORMAT_LABELS[t.format_type]}
+                </p>
+                <p className="mt-1 text-xs text-text-muted">
+                  {players.filter((p) => p.tournament_id === t.id).length} jogadores ·{" "}
+                  {new Date(t.created_at).toLocaleDateString("pt-BR")}
+                </p>
+                {current && (
+                  <p className="mt-2 text-xs font-medium text-brand-cyan">
+                    Fase atual: {current.name}
+                  </p>
+                )}
+                {t.status === "completed" && t.podium?.champion && (
+                  <p className="mt-2 text-xs font-bold text-brand-gold">
+                    🏆 {t.podium.champion}
+                  </p>
+                )}
+                <div className="mt-4 flex items-center justify-between gap-3">
+                  <Link
+                    href={`/torneios/${t.id}`}
+                    className="text-sm font-semibold text-brand-cyan hover:underline"
+                  >
+                    Abrir →
+                  </Link>
+                </div>
+              </Card>
+            </li>
+          );
+        })}
+      </ul>
+
+      <ConfirmationDialog
+        open={Boolean(deleting)}
+        title="Excluir torneio"
+        description="Esta ação excluirá permanentemente o torneio e todos os seus resultados. Não é possível desfazer."
+        impact={[
+          "As fases e as partidas",
+          "Os placares e a classificação",
+          ...(deleting?.podium?.champion ? [`O campeão registrado (${deleting.podium.champion})`] : []),
+          "O relatório em PDF deste torneio",
+        ]}
+        confirmText={deleting?.name}
+        confirmLabel="Excluir definitivamente"
+        loading={removing}
+        error={error}
+        onConfirm={confirmDelete}
+        onCancel={() => setDeleting(null)}
+      />
+    </main>
   );
 }
