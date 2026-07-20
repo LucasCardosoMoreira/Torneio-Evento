@@ -104,6 +104,7 @@ const s = StyleSheet.create({
     paddingHorizontal: 6,
   },
   participanteFoto: { width: 14, height: 14, borderRadius: 7, objectFit: "cover" },
+  geralFoto: { width: 13, height: 13, borderRadius: 6.5, marginRight: 4, objectFit: "cover" },
   participanteNome: { fontSize: 9, color: C.body },
 
   bracketHero: {
@@ -807,6 +808,38 @@ export function TournamentReport({
               </View>
             )}
           </View>
+        )}
+
+        {data.overall.length > 0 && (
+          <>
+            <Text style={s.h2}>
+              {data.status === "Concluído"
+                ? "Classificação geral do torneio"
+                : "Classificação geral do torneio (parcial)"}
+            </Text>
+            <Text style={[s.p, { marginBottom: 6 }]}>
+              Combina todas as fases: quem chegou mais longe fica na frente; entre quem parou na
+              mesma fase, vale a classificação daquela fase.
+            </Text>
+            {data.overall.map((linha, i) => (
+              <View
+                key={linha.position}
+                style={[s.row, { alignItems: "center" }, ...(i % 2 ? [s.rowZebra] : [])]}
+                wrap={false}
+              >
+                <Text style={[s.cell, { width: 28, fontWeight: 700, color: i === 0 ? C.gold : C.ink }]}>
+                  {linha.position}º
+                </Text>
+                {linha.avatar && <Image src={linha.avatar} style={s.geralFoto} />}
+                <Text style={[s.cell, { flex: 1, fontWeight: i === 0 ? 700 : 400 }]}>
+                  {linha.name}
+                </Text>
+                <Text style={[s.cell, { width: "38%", color: C.muted, textAlign: "right" }]}>
+                  {i === 0 && data.status === "Concluído" ? "Campeão" : `Chegou até: ${linha.stageName}`}
+                </Text>
+              </View>
+            ))}
+          </>
         )}
 
         <Text style={s.h2}>Estatísticas</Text>

@@ -5,6 +5,7 @@ import { renderToBuffer } from "@react-pdf/renderer";
 import { TournamentReport } from "@/lib/pdf/report-document";
 import { buildReportData } from "@/lib/pdf/report-data";
 import { baixarAvataresParaPdf } from "@/lib/avatars/pdf";
+import { routeRowToRota, type RouteRow } from "@/lib/routing/db";
 import type {
   GamePoolRow,
   MatchRow,
@@ -94,13 +95,14 @@ export async function GET(
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
   );
 
-  const [{ data: tournament }, { data: stages }, { data: players }, { data: matches }, { data: games }] =
+  const [{ data: tournament }, { data: stages }, { data: players }, { data: matches }, { data: games }, { data: routeRows }] =
     await Promise.all([
       supabase.from("tournaments").select("*").eq("id", id).maybeSingle(),
       supabase.from("stages").select("*").eq("tournament_id", id).order("position"),
       supabase.from("players").select("*").eq("tournament_id", id).order("created_at"),
       supabase.from("matches").select("*").eq("tournament_id", id).limit(MAX_MATCHES + 1),
       supabase.from("game_pool").select("*").eq("tournament_id", id),
+      supabase.from("phase_routes").select("*").eq("tournament_id", id).order("priority"),
     ]);
 
   if (!tournament) {
@@ -130,7 +132,8 @@ export async function GET(
     (players ?? []) as PlayerRow[],
     (matches ?? []) as MatchRow[],
     (games ?? []) as GamePoolRow[],
-    avatarByPlayerId
+    avatarByPlayerId,
+    ((routeRows ?? []) as RouteRow[]).map(routeRowToRota)
   );
 
   const [logoSrc, symbolSrc] = await Promise.all([

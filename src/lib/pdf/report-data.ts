@@ -2,7 +2,9 @@ import { computeStandings } from "../formats/roundRobinDoubles/standings";
 import { computeGroupStandings } from "../formats/groupStage/standings";
 import { computeSwissStandings } from "../formats/swiss/standings";
 import { computeStagePodium, matchRowsToGroupResults } from "../formats/stageRanking";
+import { classificacaoGeralDoTorneio } from "../formats/classificacaoGeral";
 import { matchRowsToSwissResults } from "../formats";
+import type { Rota } from "../routing/types";
 import type { GroupStageConfig } from "../formats/groupStage/types";
 import type { SwissConfig } from "../formats/swiss/types";
 import type {
@@ -70,6 +72,15 @@ export interface ReportPlayer {
   avatar: string | null;
 }
 
+/** Uma linha da classificação geral: posição no torneio inteiro. */
+export interface ReportOverallRow {
+  position: number;
+  name: string;
+  avatar: string | null;
+  /** Até onde o jogador chegou — a fase mais avançada que disputou. */
+  stageName: string;
+}
+
 export interface ReportData {
   tournamentName: string;
   status: string;
@@ -77,6 +88,8 @@ export interface ReportData {
   stages: ReportStage[];
   players: ReportPlayer[];
   games: string[];
+  /** Classificação geral combinando todas as fases (vazia sem resultados). */
+  overall: ReportOverallRow[];
   champion: string | null;
   championAvatar: string | null;
   runnerUp: string | null;
@@ -125,7 +138,13 @@ export function buildReportData(
    * Quem baixa a foto é a rota, de um endereço que ela mesma constrói — aqui
    * chegam só bytes.
    */
-  avatarByPlayerId: Record<string, string> = {}
+  avatarByPlayerId: Record<string, string> = {},
+  /**
+   * Rotas entre as fases: dizem a ordem REAL de disputa para a classificação
+   * geral (uma repescagem pode vir "fora" da numeração). Sem elas, vale a
+   * numeração das fases — o correto para torneios criados antes das rotas.
+   */
+  rotas: Rota[] = []
 ): ReportData {
   const nameById = Object.fromEntries(players.map((p) => [p.id, p.name]));
   const seedById = Object.fromEntries(players.map((p) => [p.id, p.seed]));
@@ -388,6 +407,12 @@ export function buildReportData(
     stages: reportStages,
     players: players.map((p) => ({ name: p.name, avatar: avatarByPlayerId[p.id] ?? null })),
     games: games.map((g) => g.name),
+    overall: classificacaoGeralDoTorneio(stages, matches, rotas).map((linha) => ({
+      position: linha.position,
+      name: nameOf(linha.playerId),
+      avatar: avatarByPlayerId[linha.playerId] ?? null,
+      stageName: linha.stageName,
+    })),
     champion,
     championAvatar,
     runnerUp,

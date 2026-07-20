@@ -1026,3 +1026,49 @@ Pedido do usuário (print): o card "Nome do torneio / PIN" agora é o PRIMEIRO
 do formulário em `torneios/novo/page.tsx`; a grade de modelos prontos ("Como
 vai ser o torneio?") vem em seguida. Só reordenação de JSX — nenhum estado,
 handler ou validação mudou. Build limpo.
+
+---
+
+# Sessão 18 — classificação geral do torneio no PDF (todas as fases)
+
+Pedido do usuário: o PDF deve trazer uma classificação geral combinando todas
+as fases (ex.: 4 do mata-mata na frente, depois eliminados da repescagem,
+depois quem caiu na fase 1).
+
+## 68. `src/lib/formats/classificacaoGeral.ts` (novo, 7 testes)
+
+`classificacaoGeralDoTorneio(stages, matches, rotas)`:
+- percorre as fases da ÚLTIMA para a primeira, na ordem real de disputa
+  (`ordemDeExecucao` das rotas; sem rotas → numeração), e cada fase só
+  acrescenta quem ainda não entrou;
+- dentro da fase, usa `computeFinalRanking` (o mesmo motor da passagem de
+  fase — o PDF nunca discorda do app);
+- **eliminatórias ganham ajuste pelo pódio**: a disputa de 3º lugar é gravada
+  na MESMA rodada da final, então a heurística "venceu mais fundo" colocaria o
+  3º ACIMA do vice. `computeStagePodium` pina campeão/vice/3º na frente.
+  Tem teste travando isso.
+- fase sem partidas é pulada; fases em ciclo entram no fim.
+
+## 69. PDF
+
+- `ReportData.overall: ReportOverallRow[]` ({position, name, avatar, stageName}).
+- `buildReportData` ganhou 7º parâmetro opcional `rotas: Rota[] = []` —
+  chamadas antigas (seu `report-bracket.test.tsx`) compilam sem mudança.
+- `report-document.tsx`: seção "Classificação geral do torneio" no Resumo,
+  entre o pódio e as Estatísticas; "(parcial)" quando o torneio não está
+  concluído; 1º em dourado com "Campeão"; demais linhas "Chegou até: <fase>".
+- `relatorio/route.tsx` agora busca `phase_routes` e converte com
+  `routeRowToRota`.
+- Torneios já finalizados ganham a seção automaticamente: o PDF é gerado
+  on-demand do banco, não há dado a migrar.
+
+## 70. `vitest.config.ts` (novo) — ATENÇÃO
+
+`include: ["src/**/*.test.{ts,tsx}"]`. Motivo: seu rascunho
+`tmp/pdfs/report-games-preview.test.tsx` (gitignored, shape antigo de
+`ReportData`) rodava na suíte e quebrou com o campo novo. A suíte agora é só
+`src/`. Se você quiser rodar o rascunho, chame o vitest apontando o arquivo.
+
+## 71. Estado
+
+**493 testes passando**, build limpo. Deploy pendente (usuário sobe).
