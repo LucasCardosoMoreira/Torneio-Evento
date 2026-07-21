@@ -37,6 +37,7 @@ import { SITUACAO_LABEL } from "@/lib/routing/types";
 import { Button } from "@/components/ui/button";
 import { Alert, Badge, Card, PageLoading, PageTitle } from "@/components/ui";
 import { ClassificationTable, type ClassificationRow } from "@/components/tournament/classification-table";
+import { StageBracket, type BracketPlayer } from "@/components/tournament/tournament-bracket";
 import { TournamentActions, type Podium } from "@/components/tournament/tournament-actions";
 import { StandingAdjustments, type AdjustmentParticipantOption } from "@/components/tournament/standing-adjustments";
 import type {
@@ -166,6 +167,14 @@ export default function TournamentOverviewPage() {
     return () => { vivo = false; };
   }, [players]);
   const gameNameById = useMemo(() => Object.fromEntries(games.map((g) => [g.id, g.name])), [games]);
+  // Para desenhar as chaves eliminatórias direto na aba (nome, seed e foto).
+  const playerById = useMemo<Record<string, BracketPlayer>>(
+    () =>
+      Object.fromEntries(
+        players.map((p) => [p.id, { name: p.name, seed: p.seed, avatarPath: avatarById[p.id] ?? null }])
+      ),
+    [players, avatarById]
+  );
   const gamesForGeneration = useMemo<GamePoolCandidate[]>(() => games.map((game) => {
     const mode = (game.mode_config ?? {}) as Record<string, unknown>;
     return {
@@ -840,7 +849,7 @@ export default function TournamentOverviewPage() {
                     href={`/torneios/${id}/chave?fase=${stage.id}`}
                     className="text-sm font-medium text-brand-cyan hover:underline"
                   >
-                    Ver chave →
+                    Tela cheia →
                   </Link>
                 )}
               </div>
@@ -892,6 +901,18 @@ export default function TournamentOverviewPage() {
                     </div>
                   );
                 })()}
+
+              {isElimination && stageMatches.length > 0 && (
+                <div className="mt-4">
+                  <StageBracket
+                    stage={stage}
+                    matches={stageMatches}
+                    tournamentId={id}
+                    playerById={playerById}
+                    gameNameById={gameNameById}
+                  />
+                </div>
+              )}
 
               {isRoundRobin && stageMatches.length > 0 && (
                 <StandingsTable

@@ -1159,3 +1159,22 @@ Pedido do usuário: estatísticas "de todas as fases juntas".
     partidas por rodada (`Collapsible` + `MatchRowItem`). Fase sem partidas
     mostra nota curta apontando para a aba "Chaves e tabelas".
   - O cabeçalho da fase (badge + nome) aparece nas duas abas.
+
+## 78. Chave embutida na tela — componente compartilhado
+
+Pedido: a chave aparecer direto na aba, não só via link.
+
+- **Novo** `components/tournament/tournament-bracket.tsx`: exporta
+  `StageBracket` (renderiza as chaves de UMA fase — winners/losers/grandFinal
+  no duplo, só winners no simples), `TournamentBracket`, tipos `BracketPlayer`
+  e `BracketSection`. É o MESMO código que estava dentro de `chave/page.tsx`
+  (SECTIONS, RoundHeader, BracketMatchCard, ParticipantRow, roundLabel,
+  findDestinationIndex, TrophyIcon), movido para reuso. Margem do topo de cada
+  chave passou de `mt-7` para `mt-4` (fica melhor embutido).
+- `chave/page.tsx`: reescrito, agora só carrega dados + cabeçalho/badges + nav
+  de fases e usa `<StageBracket />`. Removidas as definições movidas e os
+  imports que ficaram sem uso (eliminationPresentation, bracketLayout, Avatar).
+- `torneios/[id]/page.tsx`: na aba "Chaves e tabelas", fases eliminatórias com
+  partidas renderizam `<StageBracket />` inline (novo memo `playerById` a
+  partir de `players` + `avatarById`). O link do cabeçalho virou "Tela cheia →"
+  (abre a página /chave dedicada, melhor para chaves grandes no desktop).
