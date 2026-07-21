@@ -640,7 +640,14 @@ export function rebuildDoubleEliminationBracket(
       const result = pending[index];
       const target = bracket.matches.find((item) => item.id === result.externalId);
       if (!target?.participants.includes(result.winner)) continue;
-      recordDoubleEliminationResult(bracket, result.externalId, result.winner);
+      // Byes da repescagem se auto-resolvem no cascade quando o perdedor cai
+      // nesse slot (setSlotAndCascade). Esse mesmo confronto também está no
+      // `pending` (tem vencedor no banco), e registrar de novo estouraria com
+      // "already has a recorded result". Se o vencedor já é o esperado, basta
+      // tirar da fila; só registramos quando ainda não foi resolvido.
+      if (target.winner === null) {
+        recordDoubleEliminationResult(bracket, result.externalId, result.winner);
+      }
       pending.splice(index, 1);
       progressed = true;
     }

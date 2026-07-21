@@ -140,4 +140,43 @@ describe("reconstrução depois de editar resultado", () => {
     expect(next.participants).toContain(firstSide.p1);
     expect(next.participants).toContain(secondSide.p0);
   });
+
+  // Regressão: com número ímpar de jogadores a repescagem ganha byes. Um bye da
+  // repescagem se auto-resolve no cascade quando o perdedor cai nele, e esse
+  // mesmo confronto também tem vencedor no banco — a reconstrução chegava a
+  // registrá-lo duas vezes e estourava "already has a recorded result".
+  it.each([5, 6, 7])("joga a chave dupla inteira com byes na repescagem (%i jogadores)", (n) => {
+    const players = Array.from({ length: n }, (_, i) => String.fromCharCode(65 + i));
+    const rows = toDbRows(buildInitialMatchRows("t", "s", "double_elimination", players));
+
+    const aplicar = (rebuilt: ReturnType<typeof rebuildDoubleEliminationBracket>) => {
+      for (const m of rebuilt.matches) {
+        const row = rows.find((r) => r.external_id === m.id);
+        if (!row) continue;
+        row.winner = m.winner;
+        row.participants = { p0: m.participants[0], p1: m.participants[1] };
+        row.state = m.winner ? "done" : "pending";
+      }
+    };
+    const ehBye = (r: MatchRow) => Boolean((r.format_data as { isBye?: boolean }).isBye);
+
+    let guarda = 0;
+    for (;;) {
+      if (guarda++ > 200) throw new Error("laço infinito no playthrough");
+      const jogavel = rows.find((r) => {
+        const p = r.participants as { p0: string | null; p1: string | null };
+        return !r.winner && !ehBye(r) && p.p0 && p.p1 && p.p0 !== "__BYE__" && p.p1 !== "__BYE__";
+      });
+      if (!jogavel) break;
+      const p = jogavel.participants as { p0: string };
+      // Não deve lançar: o bye já resolvido pelo cascade é só removido da fila.
+      const rebuilt = rebuildDoubleEliminationBracket(rows, true, {
+        externalId: jogavel.external_id,
+        winner: p.p0,
+      });
+      aplicar(rebuilt);
+    }
+
+    expect(rows.find((r) => r.external_id === "GF-M1")?.winner).toBeTruthy();
+  });
 });

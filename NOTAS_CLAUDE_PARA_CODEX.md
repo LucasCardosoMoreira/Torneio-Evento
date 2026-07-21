@@ -1193,3 +1193,22 @@ original após o usuário "trocar".)
   `allowProductionOverride` e o `selectedGameId` difere de `match.game_id`.
   Chama `saveGameChoice(selectedGameId, "organizer")` (persiste + load). Label
   e uma linha de dica atualizados.
+
+## 80. Chave dupla — bye da repescagem estourava "already has a recorded result"
+
+Bug: em `rebuildDoubleEliminationBracket` (index.ts), quando um resultado é
+registrado, o perdedor cai na repescagem via `setSlotAndCascade`, que
+**auto-resolve** um bye (define o vencedor e cascateia sozinho). Esse mesmo
+confronto de bye também está no `pending` (tem vencedor no banco), então o loop
+chamava `recordDoubleEliminationResult` nele de novo → `recordResult` lança
+`Match <id> already has a recorded result`. Acontecia com nº de jogadores que
+gera bye na repescagem (o caso real tinha LB-R3-M2 como bye).
+
+- Fix: no loop do `while (pending.length > 0)`, só registra quando
+  `target.winner === null`; se o bye já foi resolvido pelo cascade, apenas
+  remove de `pending` (o vencedor já foi cascateado na hora do auto-resolve, e
+  perdedor de bye na repescagem não cai em lugar nenhum). 3 linhas.
+- Regressão: `editResult.test.ts` ganhou um `it.each([5,6,7])` que joga a chave
+  dupla inteira (p0 sempre vence) e confirma que reconstrói sem estourar e
+  chega a um campeão na GF-M1. Só afeta a chave dupla; a simples não tem byes
+  encadeados na repescagem.
