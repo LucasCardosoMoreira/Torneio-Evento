@@ -936,8 +936,10 @@ export function TournamentReport({
 
         {data.gameUsage.length > 0 && (
           <>
-            <Text style={s.h3}>Jogos mais disputados</Text>
-            {data.gameUsage.slice(0, 8).map((jogo) => {
+            <Text style={s.h3}>
+              Jogos disputados ({data.gameUsage.length}) — {data.stats.totalGamesPlayed} no total
+            </Text>
+            {data.gameUsage.map((jogo) => {
               const max = data.gameUsage[0]?.count || 1;
               return (
                 <View key={jogo.name} style={{ marginBottom: 5 }} wrap={false}>
