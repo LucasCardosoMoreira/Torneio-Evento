@@ -1212,3 +1212,28 @@ gera bye na repescagem (o caso real tinha LB-R3-M2 como bye).
   dupla inteira (p0 sempre vence) e confirma que reconstrói sem estourar e
   chega a um campeão na GF-M1. Só afeta a chave dupla; a simples não tem byes
   encadeados na repescagem.
+
+## 81. Chave dupla — ranking final estava completamente errado
+
+Bug grave: `computeFinalRanking` mandava a chave dupla para a MESMA heurística da
+simples ("vitória mais profunda" = maior nº de rodada vencida). Mas na chave
+dupla os números de rodada das três chaves não são comparáveis — a repescagem
+chega a rodadas altas (R5+), então quem vencia na repescagem ficava ACIMA do
+campeão da grande final (rodada 2). No torneio real o campeão (João Lucas,
+venceu o GF-M2) caiu para 3º, e o vice-campeão da repescagem apareceu em 1º.
+
+- `stageRanking.ts`: novo `rankDoubleElimination(matches)` só para
+  `double_elimination`. 1º = vencedor da grande final DECISIVA (GF de maior
+  rodada concluída — GF-M2 no reset, senão GF-M1); 2º = o outro finalista;
+  3º+ = eliminados na repescagem por rodada DESC (quem caiu mais tarde chegou
+  mais longe), desempate por `position`; sobra (torneio em andamento) por
+  profundidade. `computeStagePodium` para dupla usa esse ranking ([0],[1],[2]).
+  A `single_elimination` segue na heurística antiga (rodadas globais crescentes,
+  onde ela é correta).
+- Testes em `stageRanking.test.ts`: cenário com reset (JL campeão apesar de
+  Lucas vencer toda a repescagem) e cenário sem reset.
+- ATENÇÃO: o pódio é CONGELADO em `tournament.podium` na finalização. Torneios
+  finalizados ANTES do fix mantêm o pódio errado nesse card "Concluído" (ex.:
+  "asd" ficou champion=Lucas). A classificação geral do app e todo o PDF são
+  calculados AO VIVO, então corrigem sozinhos no deploy. Não há tela de reabrir
+  para refinalizar (possível melhoria futura).

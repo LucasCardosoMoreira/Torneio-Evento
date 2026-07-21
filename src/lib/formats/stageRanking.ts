@@ -158,7 +158,12 @@ export function computeFinalRanking(
     return ranking.flatMap((teamId) => membersByTeam.get(teamId) ?? []);
   }
 
-  // Elimination formats.
+  if (formatType === "double_elimination") {
+    return rankDoubleElimination(matches);
+  }
+
+  // Single elimination: a numeração das rodadas é global e crescente, então a
+  // "vitória mais profunda" ordena bem — o campeão venceu a última rodada.
   const deepestWin: Record<string, number> = {};
   const winCount: Record<string, number> = {};
   const seen = new Set<string>();
@@ -180,6 +185,76 @@ export function computeFinalRanking(
   return [...seen].sort(
     (a, b) => (deepestWin[b] ?? 0) - (deepestWin[a] ?? 0) || (winCount[b] ?? 0) - (winCount[a] ?? 0)
   );
+}
+
+/**
+ * Classificação da chave dupla (mata-mata duplo).
+ *
+ * A heurística de "vitória mais profunda" NÃO serve aqui: as rodadas das três
+ * chaves (vencedores, repescagem, grande final) não compartilham numeração, e a
+ * repescagem chega a rodadas altas — então quem venceu na repescagem ficava
+ * acima do campeão da grande final (rodada 2). A ordem correta vem da estrutura:
+ *
+ * - 1º: vencedor da grande final decisiva (GF-M2 quando houve reset; senão GF-M1);
+ * - 2º: o outro finalista (perdeu a grande final decisiva);
+ * - 3º em diante: quem foi eliminado na repescagem, da rodada MAIS ALTA para a
+ *   mais baixa (quem caiu mais tarde chegou mais longe). Empates de rodada saem
+ *   pela ordem da partida.
+ *
+ * Num torneio concluído isso cobre todo mundo: só o campeão e o vice não perdem
+ * na repescagem. Os que sobram (torneio em andamento) entram por profundidade.
+ */
+function rankDoubleElimination(matches: MatchRow[]): string[] {
+  const sectionOf = (m: MatchRow) =>
+    (m.format_data as { bracketSection?: string }).bracketSection ?? "winners";
+  const loserOf = (m: MatchRow): string | null => {
+    if (!m.winner) return null;
+    const p = m.participants as { p0: string | null; p1: string | null };
+    return [p.p0, p.p1].find((id) => id && id !== BYE && id !== m.winner) ?? null;
+  };
+
+  const ranked: string[] = [];
+  const placed = new Set<string>();
+  const place = (id: string | null | undefined) => {
+    if (id && id !== BYE && !placed.has(id)) {
+      placed.add(id);
+      ranked.push(id);
+    }
+  };
+
+  // Grande final decisiva: a de maior rodada que já terminou (GF-M2 no reset).
+  const gfDecisiva = matches
+    .filter((m) => sectionOf(m) === "grandFinal" && m.state === "done" && m.winner)
+    .sort((a, b) => b.round - a.round)[0];
+  if (gfDecisiva) {
+    const champion = gfDecisiva.winner!;
+    const pair = gfDecisiva.participants as { p0: string | null; p1: string | null };
+    place(champion);
+    place([pair.p0, pair.p1].find((id) => id && id !== champion) ?? null);
+  }
+
+  // Eliminados na repescagem, da rodada mais alta para a mais baixa.
+  const perdedoresLB = matches
+    .filter((m) => sectionOf(m) === "losers" && m.winner)
+    .map((m) => ({ id: loserOf(m), round: m.round, position: m.position }))
+    .filter((x): x is { id: string; round: number; position: number } => Boolean(x.id))
+    .sort((a, b) => b.round - a.round || a.position - b.position);
+  for (const item of perdedoresLB) place(item.id);
+
+  // Sobra (torneio em andamento): completa a lista por profundidade, para o
+  // seeding/rotas nunca perderem um participante.
+  const restantes = new Set<string>();
+  const deepest: Record<string, number> = {};
+  for (const m of matches) {
+    const p = m.participants as { p0: string | null; p1: string | null };
+    for (const id of [p.p0, p.p1]) if (id && id !== BYE) restantes.add(id);
+    if (m.winner) deepest[m.winner] = Math.max(deepest[m.winner] ?? 0, m.round);
+  }
+  for (const id of [...restantes].sort((a, b) => (deepest[b] ?? 0) - (deepest[a] ?? 0))) {
+    place(id);
+  }
+
+  return ranked;
 }
 
 /** Reads persisted group-stage rows back into the results the engine expects. */

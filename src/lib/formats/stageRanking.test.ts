@@ -82,6 +82,63 @@ describe("computeFinalRanking — elimination", () => {
   });
 });
 
+describe("computeFinalRanking — double elimination", () => {
+  function de(
+    section: "winners" | "losers" | "grandFinal",
+    round: number,
+    position: number,
+    p0: string | null,
+    p1: string | null,
+    winner: string | null
+  ): MatchRow {
+    return {
+      id: crypto.randomUUID(),
+      tournament_id: "t",
+      stage_id: "s",
+      external_id: `${section}-${round}-${position}`,
+      round,
+      position,
+      participants: { p0, p1 },
+      game_id: null,
+      winner,
+      score: null,
+      score_data: null,
+      state: winner ? "done" : "pending",
+      format_data: { bracketSection: section },
+      created_at: "",
+    };
+  }
+
+  it("campeão é quem venceu a grande final decisiva, não a repescagem mais profunda", () => {
+    // Lucas ganha toda a repescagem (rodada 3, a mais alta) e o GF-M1 (reset),
+    // mas PERDE o GF-M2. A heurística antiga de "vitória mais profunda" o punha
+    // em 1º porque venceu na rodada 3 da repescagem.
+    const matches = [
+      de("losers", 1, 1, "Lucas", "P1", "Lucas"),
+      de("losers", 2, 1, "Lucas", "P2", "Lucas"),
+      de("losers", 3, 1, "Lucas", "Moises", "Lucas"),
+      de("grandFinal", 1, 1, "JL", "Lucas", "Lucas"), // reset
+      de("grandFinal", 2, 1, "JL", "Lucas", "JL"), // decisiva: JL campeão
+    ];
+    const ranking = computeFinalRanking("double_elimination", matches, {});
+    expect(ranking).toEqual(["JL", "Lucas", "Moises", "P2", "P1"]);
+
+    const podium = computeStagePodium("double_elimination", matches, {});
+    expect(podium.champion).toBe("JL");
+    expect(podium.runnerUp).toBe("Lucas");
+    expect(podium.third).toBe("Moises");
+  });
+
+  it("sem reset, o campeão é o vencedor de GF-M1", () => {
+    const matches = [
+      de("losers", 1, 1, "Lucas", "P1", "Lucas"),
+      de("grandFinal", 1, 1, "JL", "Lucas", "JL"),
+    ];
+    expect(computeFinalRanking("double_elimination", matches, {})[0]).toBe("JL");
+    expect(computeStagePodium("double_elimination", matches, {}).champion).toBe("JL");
+  });
+});
+
 describe("isStageComplete", () => {
   it("is false while a playable match is undecided", () => {
     expect(isStageComplete([elimMatch(1, "A", "B", null)])).toBe(false);
