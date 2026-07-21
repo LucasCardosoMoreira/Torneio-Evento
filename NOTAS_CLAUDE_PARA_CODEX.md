@@ -1178,3 +1178,18 @@ Pedido: a chave aparecer direto na aba, não só via link.
   partidas renderizam `<StageBracket />` inline (novo memo `playerById` a
   partir de `players` + `avatarById`). O link do cabeçalho virou "Tela cheia →"
   (abre a página /chave dedicada, melhor para chaves grandes no desktop).
+
+## 79. Modo sorteio — salvar escolha manual de jogo
+
+Bug: numa fase modo `random`, o dropdown de jogo ficava habilitado (porque
+`allowProductionOverride`), mas o ÚNICO botão era "Sortear novamente"
+(`drawMatchGame`, que re-sorteia aleatório e ignora o dropdown). Trocar o jogo
+na lista não salvava nada — o `game_id` continuava o antigo, então tela e chave
+mostravam o jogo velho. (Confirmado no banco: WB-R1-M2 seguia com o game_id
+original após o usuário "trocar".)
+
+- `partidas/[matchId]/page.tsx`, card "Jogo da partida", ramo `random`: agora
+  além de "Sortear novamente" aparece "Salvar jogo escolhido" quando
+  `allowProductionOverride` e o `selectedGameId` difere de `match.game_id`.
+  Chama `saveGameChoice(selectedGameId, "organizer")` (persiste + load). Label
+  e uma linha de dica atualizados.

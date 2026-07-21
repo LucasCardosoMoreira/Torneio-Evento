@@ -1111,7 +1111,9 @@ export default function RecordMatchPage() {
           )}
           <div className="mt-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
             <label className="text-xs font-semibold text-text-secondary">
-              {gameSelectionMode === "random" ? "Resultado do sorteio" : "Jogo escolhido"}
+              {gameSelectionMode === "random"
+                ? gameSelectionConfig.allowProductionOverride ? "Jogo (sorteado ou escolhido)" : "Resultado do sorteio"
+                : "Jogo escolhido"}
               <select
                 value={selectedGameId}
                 disabled={gameSelectionMode === "random" && !gameSelectionConfig.allowProductionOverride}
@@ -1123,15 +1125,30 @@ export default function RecordMatchPage() {
               </select>
             </label>
             {gameSelectionMode === "random" ? (
-              <Button type="button" variant="secondary" onClick={drawMatchGame} loading={submitting}>
-                {game ? "Sortear novamente" : "Sortear jogo"}
-              </Button>
+              <div className="flex flex-col gap-2">
+                <Button type="button" variant="secondary" onClick={drawMatchGame} loading={submitting}>
+                  {game ? "Sortear novamente" : "Sortear jogo"}
+                </Button>
+                {/* No sorteio, trocar o jogo na lista não salvava nada — só o
+                    "Sortear novamente" gravava. Quando a organização pode
+                    sobrepor, este botão persiste a escolha manual. */}
+                {gameSelectionConfig.allowProductionOverride && selectedGameId && selectedGameId !== match.game_id && (
+                  <Button type="button" onClick={() => saveGameChoice(selectedGameId, "organizer")} loading={submitting}>
+                    Salvar jogo escolhido
+                  </Button>
+                )}
+              </div>
             ) : (
               <Button type="button" variant="secondary" onClick={() => saveGameChoice()} loading={submitting}>
                 Salvar escolha
               </Button>
             )}
           </div>
+          {gameSelectionMode === "random" && gameSelectionConfig.allowProductionOverride && (
+            <p className="mt-2 text-xs text-text-muted">
+              Sorteie de novo ou escolha um jogo na lista e toque em “Salvar jogo escolhido”.
+            </p>
+          )}
           {eligibleGames.length === 0 && (
             <p className="mt-3 text-xs text-warning">
               Nenhum jogo selecionado para o torneio está liberado para esta fase.
