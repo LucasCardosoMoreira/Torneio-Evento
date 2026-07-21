@@ -88,6 +88,23 @@ export interface ReportWinnerRow {
   wins: number;
 }
 
+/** Estatística de um jogador somando TODAS as fases do torneio. */
+export interface ReportPlayerStat {
+  name: string;
+  avatar: string | null;
+  /** Partidas disputadas (concluídas, fora folgas). */
+  matches: number;
+  wins: number;
+  draws: number;
+  losses: number;
+  /** Pontos a favor (soma dos placares). */
+  pointsFor: number;
+  /** Pontos contra. */
+  pointsAgainst: number;
+  /** Saldo = a favor − contra. */
+  diff: number;
+}
+
 export interface ReportPlayer {
   name: string;
   /** Data URI da foto, ou null. Ver o comentário de `avatarByPlayerId`. */
@@ -116,6 +133,8 @@ export interface ReportData {
   gameUsage: ReportGameUsage[];
   /** Ranking de vitórias (até os 6 primeiros). */
   topWinners: ReportWinnerRow[];
+  /** Estatística por jogador combinando todas as fases. */
+  playerStats: ReportPlayerStat[];
   champion: string | null;
   championAvatar: string | null;
   runnerUp: string | null;
@@ -446,6 +465,87 @@ export function buildReportData(
   const walkovers = doneMatches.filter((m) => m.result_type === "wo").length;
   const decidedMatches = doneMatches.filter((m) => m.winner && m.result_type !== "wo").length;
 
+  /*
+   * Estatística por jogador somando TODAS as fases. Cada partida concluída
+   * rende, para cada participante, +1 jogo, o resultado (V/E/D) e os pontos
+   * a favor/contra. Duplas creditam os dois integrantes do time; individual,
+   * o próprio jogador. É o "raio-x" do torneio inteiro num lugar só.
+   */
+  const stageFormatById = Object.fromEntries(stages.map((s) => [s.id, s.format_type]));
+  type Agg = { matches: number; wins: number; draws: number; losses: number; pointsFor: number; pointsAgainst: number };
+  const perPlayer = new Map<string, Agg>();
+  const aggOf = (id: string): Agg => {
+    let agg = perPlayer.get(id);
+    if (!agg) {
+      agg = { matches: 0, wins: 0, draws: 0, losses: 0, pointsFor: 0, pointsAgainst: 0 };
+      perPlayer.set(id, agg);
+    }
+    return agg;
+  };
+
+  for (const m of doneMatches) {
+    const format = stageFormatById[m.stage_id];
+    let homeIds: string[];
+    let awayIds: string[];
+    let winnerSide: "home" | "away" | null;
+
+    if (format === "round_robin_doubles") {
+      const p = m.participants as { teamA?: string[]; teamB?: string[] };
+      homeIds = p.teamA ?? [];
+      awayIds = p.teamB ?? [];
+      winnerSide = m.winner === "teamA" ? "home" : m.winner === "teamB" ? "away" : null;
+    } else {
+      const p = m.participants as { p0?: string | null; p1?: string | null; team0?: string[]; team1?: string[] };
+      homeIds = p.team0?.length ? p.team0 : p.p0 ? [p.p0] : [];
+      awayIds = p.team1?.length ? p.team1 : p.p1 ? [p.p1] : [];
+      winnerSide = m.winner && m.winner === p.p0 ? "home" : m.winner && m.winner === p.p1 ? "away" : null;
+    }
+    if (homeIds.length === 0 || awayIds.length === 0) continue; // folga/bye
+
+    const homeScore = m.score_data?.home ?? 0;
+    const awayScore = m.score_data?.away ?? 0;
+    const empate = m.result_type === "empate" || (!m.winner && winnerSide === null);
+
+    for (const id of homeIds) {
+      const agg = aggOf(id);
+      agg.matches++;
+      agg.pointsFor += homeScore;
+      agg.pointsAgainst += awayScore;
+      if (empate) agg.draws++;
+      else if (winnerSide === "home") agg.wins++;
+      else agg.losses++;
+    }
+    for (const id of awayIds) {
+      const agg = aggOf(id);
+      agg.matches++;
+      agg.pointsFor += awayScore;
+      agg.pointsAgainst += homeScore;
+      if (empate) agg.draws++;
+      else if (winnerSide === "away") agg.wins++;
+      else agg.losses++;
+    }
+  }
+
+  const playerStats: ReportPlayerStat[] = [...perPlayer.entries()]
+    .map(([id, agg]) => ({
+      name: nameOf(id),
+      avatar: avatarByPlayerId[id] ?? null,
+      matches: agg.matches,
+      wins: agg.wins,
+      draws: agg.draws,
+      losses: agg.losses,
+      pointsFor: agg.pointsFor,
+      pointsAgainst: agg.pointsAgainst,
+      diff: agg.pointsFor - agg.pointsAgainst,
+    }))
+    .sort(
+      (a, b) =>
+        b.wins - a.wins ||
+        b.diff - a.diff ||
+        b.pointsFor - a.pointsFor ||
+        a.name.localeCompare(b.name)
+    );
+
   return {
     tournamentName: tournament.name,
     status: STATUS_LABELS[tournament.status] ?? tournament.status,
@@ -461,6 +561,7 @@ export function buildReportData(
     })),
     gameUsage,
     topWinners,
+    playerStats,
     champion,
     championAvatar,
     runnerUp,

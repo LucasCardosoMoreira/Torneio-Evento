@@ -1121,3 +1121,20 @@ antigo, então tela principal e PDF mostravam o jogo velho. O sorteio do jogo
 - `report-document.tsx`: "Estatísticas" agora é um grid de cards (`statCard`,
   `statValue`, `statLabel`, `statHint`) + duas colunas: "Jogos mais disputados"
   (barra proporcional `barTrack`/`barFill`) e "Mais vitórias" (ranking).
+
+## 76. Relatório — tabela por jogador somando TODAS as fases
+
+Pedido do usuário: estatísticas "de todas as fases juntas".
+
+- `report-data.ts`: novo `ReportPlayerStat` e campo `playerStats:
+  ReportPlayerStat[]` em `ReportData`. Percorre `doneMatches` de todas as fases;
+  usa `stageFormatById` para ler os participantes certo (round_robin_doubles =
+  teamA/teamB creditando os 2; demais = p0/p1 com team0/team1 quando duplas
+  fixas). Credita por jogador: partidas, V/E/D, pontos a favor/contra, saldo.
+  Empate = `result_type==="empate"` ou done sem vencedor. Folga/bye é pulada.
+  Ordena por vitórias, saldo, PF, nome.
+- `report-document.tsx`: seção "Estatísticas por jogador — todas as fases"
+  (colunas #, Jogador c/ foto, J, V, E, D, PF, PC, SG). A antiga lista "Mais
+  vitórias" saiu (a tabela cobre). `gameUsage` virou seção própria full-width.
+- `topWinners` continua no `ReportData` (só não é mais renderizado); estilos
+  `twoCol`/`col` ficaram sem uso — inofensivo.

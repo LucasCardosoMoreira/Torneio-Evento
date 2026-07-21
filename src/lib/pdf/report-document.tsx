@@ -887,48 +887,73 @@ export function TournamentReport({
           ))}
         </View>
 
-        {(data.gameUsage.length > 0 || data.topWinners.length > 0) && (
-          <View style={s.twoCol}>
-            {data.gameUsage.length > 0 && (
-              <View style={s.col}>
-                <Text style={s.h3}>Jogos mais disputados</Text>
-                {data.gameUsage.slice(0, 6).map((jogo) => {
-                  const max = data.gameUsage[0]?.count || 1;
-                  return (
-                    <View key={jogo.name} style={{ marginBottom: 5 }} wrap={false}>
-                      <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-                        <Text style={[s.cell, { flex: 1, marginRight: 6 }]}>{jogo.name}</Text>
-                        <Text style={[s.cell, { fontWeight: 700 }]}>{jogo.count}</Text>
-                      </View>
-                      <View style={s.barTrack}>
-                        <View style={[s.barFill, { width: `${Math.round((jogo.count / max) * 100)}%` }]} />
-                      </View>
-                    </View>
-                  );
-                })}
+        {data.playerStats.length > 0 && (
+          <>
+            <Text style={s.h2}>Estatísticas por jogador — todas as fases</Text>
+            <Text style={[s.p, { marginBottom: 6 }]}>
+              Cada jogador somando o que fez em todas as fases do torneio: duplas creditam os dois integrantes.
+            </Text>
+            <View style={s.headRow}>
+              <Text style={[s.th, { width: "7%" }]}>#</Text>
+              <Text style={[s.th, { width: "31%" }]}>Jogador</Text>
+              <Text style={[s.th, { width: "8%", textAlign: "right" }]}>J</Text>
+              <Text style={[s.th, { width: "8%", textAlign: "right" }]}>V</Text>
+              <Text style={[s.th, { width: "8%", textAlign: "right" }]}>E</Text>
+              <Text style={[s.th, { width: "8%", textAlign: "right" }]}>D</Text>
+              <Text style={[s.th, { width: "10%", textAlign: "right" }]}>PF</Text>
+              <Text style={[s.th, { width: "10%", textAlign: "right" }]}>PC</Text>
+              <Text style={[s.th, { width: "10%", textAlign: "right" }]}>SG</Text>
+            </View>
+            {data.playerStats.map((row, i) => (
+              <View
+                key={`${row.name}-${i}`}
+                style={[s.row, { alignItems: "center" }, ...(i % 2 ? [s.rowZebra] : [])]}
+                wrap={false}
+              >
+                <Text style={[s.cell, { width: "7%", color: i === 0 ? C.gold : C.muted, fontWeight: i === 0 ? 700 : 400 }]}>
+                  {i + 1}º
+                </Text>
+                <View style={{ width: "31%", flexDirection: "row", alignItems: "center" }}>
+                  {row.avatar && <Image src={row.avatar} style={s.geralFoto} />}
+                  <Text style={[s.cell, { fontWeight: i === 0 ? 700 : 400 }]}>{row.name}</Text>
+                </View>
+                <Text style={[s.cell, { width: "8%", textAlign: "right" }]}>{row.matches}</Text>
+                <Text style={[s.cell, { width: "8%", textAlign: "right", fontWeight: 700, color: C.success }]}>{row.wins}</Text>
+                <Text style={[s.cell, { width: "8%", textAlign: "right", color: C.muted }]}>{row.draws}</Text>
+                <Text style={[s.cell, { width: "8%", textAlign: "right", color: C.muted }]}>{row.losses}</Text>
+                <Text style={[s.cell, { width: "10%", textAlign: "right" }]}>{row.pointsFor}</Text>
+                <Text style={[s.cell, { width: "10%", textAlign: "right" }]}>{row.pointsAgainst}</Text>
+                <Text style={[s.cell, { width: "10%", textAlign: "right", fontWeight: 700 }]}>
+                  {row.diff > 0 ? "+" : ""}{row.diff}
+                </Text>
               </View>
-            )}
-            {data.topWinners.length > 0 && (
-              <View style={s.col}>
-                <Text style={s.h3}>Mais vitórias</Text>
-                {data.topWinners.map((jogador, i) => (
-                  <View
-                    key={`${jogador.name}-${i}`}
-                    style={[s.row, { alignItems: "center" }, ...(i % 2 ? [s.rowZebra] : [])]}
-                    wrap={false}
-                  >
-                    <Text style={[s.cell, { width: 20, color: i === 0 ? C.gold : C.muted, fontWeight: 700 }]}>
-                      {i + 1}º
-                    </Text>
-                    <Text style={[s.cell, { flex: 1, fontWeight: i === 0 ? 700 : 400 }]}>{jogador.name}</Text>
+            ))}
+            <Text style={[s.statHint, { marginTop: 4 }]}>
+              J = jogos · V = vitórias · E = empates · D = derrotas · PF = pontos a favor · PC = pontos contra · SG = saldo
+            </Text>
+          </>
+        )}
+
+        {data.gameUsage.length > 0 && (
+          <>
+            <Text style={s.h3}>Jogos mais disputados</Text>
+            {data.gameUsage.slice(0, 8).map((jogo) => {
+              const max = data.gameUsage[0]?.count || 1;
+              return (
+                <View key={jogo.name} style={{ marginBottom: 5 }} wrap={false}>
+                  <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+                    <Text style={[s.cell, { flex: 1, marginRight: 6 }]}>{jogo.name}</Text>
                     <Text style={[s.cell, { fontWeight: 700 }]}>
-                      {jogador.wins} {jogador.wins === 1 ? "vitória" : "vitórias"}
+                      {jogo.count}{jogo.count === 1 ? " partida" : " partidas"}
                     </Text>
                   </View>
-                ))}
-              </View>
-            )}
-          </View>
+                  <View style={s.barTrack}>
+                    <View style={[s.barFill, { width: `${Math.round((jogo.count / max) * 100)}%` }]} />
+                  </View>
+                </View>
+              );
+            })}
+          </>
         )}
 
         <Text style={s.h2}>Participantes ({data.players.length})</Text>
