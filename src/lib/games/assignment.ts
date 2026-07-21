@@ -198,6 +198,12 @@ export function createGameAssigner(
     const highestPriority = Math.max(...eligible.map((candidate) => candidate.modeConfig?.priority ?? 0));
     eligible = eligible.filter((candidate) => (candidate.modeConfig?.priority ?? 0) === highestPriority);
 
+    // Prioriza os jogos menos usados nesta geração: cada jogo entra em quadra
+    // antes de qualquer repetição. Dá variedade de verdade em vez de depender
+    // só do acaso — entre os igualmente menos usados, o peso/sorteio decide.
+    const menorUso = Math.min(...eligible.map((candidate) => usage.get(candidate.id) ?? 0));
+    eligible = eligible.filter((candidate) => (usage.get(candidate.id) ?? 0) === menorUso);
+
     const totalWeight = eligible.reduce(
       (total, candidate) => total + positive(candidate.modeConfig?.weight, 1),
       0

@@ -235,6 +235,23 @@ export default function RecordMatchPage() {
     return () => { vivo = false; };
   }, [players]);
 
+  /**
+   * Jogos já disputados em QUALQUER partida do torneio (não conta a partida
+   * atual). Serve para o sorteio priorizar jogos inéditos: quem ainda não foi
+   * jogado entra na frente, e só quando todos já rodaram é que se repete.
+   */
+  const usedGameIdsInTournament = useMemo(() => {
+    const ids = new Set<string>();
+    for (const item of matches) {
+      if (item.id === matchId) continue;
+      if (item.game_id) ids.add(item.game_id);
+      for (const detail of item.score_details ?? []) {
+        if (detail.gameId) ids.add(detail.gameId);
+      }
+    }
+    return [...ids];
+  }, [matches, matchId]);
+
   const eligibleGames = games.filter((candidate) => {
     if (!stage || !match) return false;
     const mode = (candidate.mode_config ?? {}) as Record<string, unknown>;
@@ -462,7 +479,7 @@ export default function RecordMatchPage() {
 
   function updateRoundGame(index: number, gameId: string) {
     const rule = gameChoiceRuleForRound(index + 1, gameSelectionConfig, gameSelectionMode);
-    setDetails((current) => current.map((detail, itemIndex) => itemIndex === index
+    const next = details.map((detail, itemIndex) => itemIndex === index
       ? {
           ...detail,
           gameId: gameId || undefined,
@@ -473,7 +490,9 @@ export default function RecordMatchPage() {
               ? sides.homeKey
               : rule.chosenBySide === "away" ? sides.awayKey : null,
         }
-      : detail));
+      : detail);
+    setDetails(next);
+    void persistSeriesDetails(next);
   }
 
   function rerollRoundGame(index: number) {
@@ -483,24 +502,28 @@ export default function RecordMatchPage() {
       currentDetail.gameId,
       ...(currentDetail.gameVetoes ?? []).map((veto) => veto.gameId),
     ].filter((id): id is string => Boolean(id));
+    // Prioriza jogos ainda inéditos no torneio inteiro, sem repetir os outros
+    // rounds desta mesma série.
+    const usedGameIds = [
+      ...usedGameIdsInTournament,
+      ...details.filter((_, itemIndex) => itemIndex !== index)
+        .map((detail) => detail.gameId)
+        .filter((id): id is string => Boolean(id)),
+    ];
     const next = chooseRandomGame(
       eligibleGames.map((candidate) => candidate.id),
-      {
-        excludedGameIds: excluded,
-        usedGameIds: details.filter((_, itemIndex) => itemIndex !== index)
-          .map((detail) => detail.gameId)
-          .filter((id): id is string => Boolean(id)),
-        avoidRepeatedGame: gameSelectionConfig.avoidRepeatedGame,
-      }
+      { excludedGameIds: excluded, usedGameIds, avoidRepeatedGame: true }
     );
     if (!next) {
       setError("Não há outro jogo liberado disponível para um novo sorteio.");
       return;
     }
-    setDetails((current) => current.map((detail, itemIndex) => itemIndex === index
-      ? { ...detail, gameId: next, gameSelectionMethod: "random", gameChosenBy: null }
-      : detail));
+    const nextDetails = details.map((detail, itemIndex) => itemIndex === index
+      ? { ...detail, gameId: next, gameSelectionMethod: "random" as const, gameChosenBy: null }
+      : detail);
+    setDetails(nextDetails);
     setError("");
+    void persistSeriesDetails(nextDetails);
   }
 
   function vetoRoundGame(index: number, participantId: string) {
@@ -520,30 +543,32 @@ export default function RecordMatchPage() {
       vetoedGameId,
       ...(detail.gameVetoes ?? []).map((veto) => veto.gameId),
     ];
+    const usedGameIds = [
+      ...usedGameIdsInTournament,
+      ...details.filter((_, itemIndex) => itemIndex !== index)
+        .map((item) => item.gameId)
+        .filter((id): id is string => Boolean(id)),
+    ];
     const next = chooseRandomGame(
       eligibleGames.map((candidate) => candidate.id),
-      {
-        excludedGameIds: excluded,
-        usedGameIds: details.filter((_, itemIndex) => itemIndex !== index)
-          .map((item) => item.gameId)
-          .filter((id): id is string => Boolean(id)),
-        avoidRepeatedGame: gameSelectionConfig.avoidRepeatedGame,
-      }
+      { excludedGameIds: excluded, usedGameIds, avoidRepeatedGame: true }
     );
     if (!next) {
       setError("O veto não pode ser aplicado porque não existe outro jogo liberado disponível.");
       return;
     }
-    setDetails((current) => current.map((item, itemIndex) => itemIndex === index
+    const nextDetails = details.map((item, itemIndex) => itemIndex === index
       ? {
           ...item,
           gameId: next,
-          gameSelectionMethod: "random",
+          gameSelectionMethod: "random" as const,
           gameChosenBy: null,
           gameVetoes: [...(item.gameVetoes ?? []), { participantId, gameId: vetoedGameId }],
         }
-      : item));
+      : item);
+    setDetails(nextDetails);
     setError("");
+    void persistSeriesDetails(nextDetails);
   }
 
   async function saveSeriesGameChoices() {
@@ -561,6 +586,35 @@ export default function RecordMatchPage() {
       .withJustification("Jogos da série definidos conforme a regra da fase")
       .single();
     setSubmitting(false);
+    if (result.error) {
+      setError(result.error.message);
+      return;
+    }
+    await load();
+  }
+
+  /**
+   * Grava os jogos da série no banco na hora.
+   *
+   * O sorteio/escolha de cada round mexia só no estado local: o organizador
+   * refazia o sorteio, via o jogo novo na tela, mas o banco continuava com o
+   * antigo — e o relatório e a tela principal mostravam o jogo velho. Quando a
+   * série já existe no banco (a partida já tem jogos salvos), cada mudança é
+   * persistida na hora, igual ao sorteio do jogo único. Durante o preparo
+   * inicial (série ainda não salva) segue valendo o botão "Salvar escolhas".
+   */
+  async function persistSeriesDetails(next: ScoreDetail[]) {
+    if (!match) return;
+    const jaSalva = (match.score_details ?? []).some((detail) => detail.gameId);
+    if (!jaSalva) return;
+    if (next.some((detail) => !detail.gameId)) return;
+    const result = await organizerDb
+      .from<MatchRow>("matches")
+      .update({ score_details: next })
+      .eq("id", match.id)
+      .withMatchEvent("jogos_definidos")
+      .withJustification("Novo sorteio do jogo da série")
+      .single();
     if (result.error) {
       setError(result.error.message);
       return;
@@ -822,10 +876,18 @@ export default function RecordMatchPage() {
 
   async function drawMatchGame() {
     const gameIds = eligibleGames.map((candidate) => candidate.id);
+    // 1ª tentativa: um jogo ainda inédito no torneio e diferente do atual.
     let selected = chooseRandomGame(gameIds, {
+      excludedGameIds: match?.game_id ? [match.game_id] : [],
+      usedGameIds: usedGameIdsInTournament,
+      avoidRepeatedGame: true,
+    });
+    // 2ª: todos já rodaram — aceita repetir, mas ainda evita o jogo atual.
+    if (!selected) selected = chooseRandomGame(gameIds, {
       excludedGameIds: match?.game_id ? [match.game_id] : [],
       avoidRepeatedGame: false,
     });
+    // 3ª: só existe um jogo liberado — repete o mesmo.
     if (!selected) selected = chooseRandomGame(gameIds, { avoidRepeatedGame: false });
     if (!selected) {
       setError("Nenhum jogo selecionado e liberado está disponível para sorteio nesta partida.");

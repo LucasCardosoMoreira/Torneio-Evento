@@ -59,11 +59,33 @@ export interface ReportStage {
 export interface ReportStats {
   totalMatches: number;
   playedMatches: number;
+  /** Partidas concluídas com um vencedor (fora empates e W.O.). */
+  decidedMatches: number;
+  draws: number;
+  walkovers: number;
   totalPlayers: number;
   totalStages: number;
+  /** Total de jogos disputados, contando cada round das séries. */
+  totalGamesPlayed: number;
+  /** Quantos títulos diferentes do catálogo entraram em quadra. */
+  distinctGamesPlayed: number;
+  /** Soma de todos os pontos marcados no torneio. */
+  totalPoints: number;
   mostUsedGame: string | null;
   topWinner: string | null;
   biggestScore: string | null;
+}
+
+/** Uma linha da tabela "jogos mais disputados". */
+export interface ReportGameUsage {
+  name: string;
+  count: number;
+}
+
+/** Uma linha do ranking de vitórias. */
+export interface ReportWinnerRow {
+  name: string;
+  wins: number;
 }
 
 export interface ReportPlayer {
@@ -90,6 +112,10 @@ export interface ReportData {
   games: string[];
   /** Classificação geral combinando todas as fases (vazia sem resultados). */
   overall: ReportOverallRow[];
+  /** Jogos mais disputados, do mais usado ao menos usado. */
+  gameUsage: ReportGameUsage[];
+  /** Ranking de vitórias (até os 6 primeiros). */
+  topWinners: ReportWinnerRow[];
   champion: string | null;
   championAvatar: string | null;
   runnerUp: string | null;
@@ -364,18 +390,27 @@ export function buildReportData(
     }
   }
 
+  const isBye = (m: MatchRow) => Boolean((m.format_data as { isBye?: boolean }).isBye);
+  const doneMatches = matches.filter((m) => m.state === "done" && !isBye(m));
+
+  // Uso dos jogos: conta cada round das séries e só o que foi realmente jogado.
   const gameUses = new Map<string, number>();
-  for (const m of matches) {
+  let totalGamesPlayed = 0;
+  for (const m of doneMatches) {
     for (const gameId of gameIdsOf(m)) {
       const name = gameNameById[gameId];
-      if (name) gameUses.set(name, (gameUses.get(name) ?? 0) + 1);
+      if (!name) continue;
+      gameUses.set(name, (gameUses.get(name) ?? 0) + 1);
+      totalGamesPlayed++;
     }
   }
-  const mostUsedGame =
-    [...gameUses.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+  const gameUsage: ReportGameUsage[] = [...gameUses.entries()]
+    .map(([name, count]) => ({ name, count }))
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+  const mostUsedGame = gameUsage[0]?.name ?? null;
 
   const winCounts = new Map<string, number>();
-  for (const m of matches) {
+  for (const m of doneMatches) {
     if (!m.winner) continue;
     // Team wins are credited per player; individual wins to the player.
     const p = m.participants as {
@@ -390,15 +425,26 @@ export function buildReportData(
       winCounts.set(m.winner, (winCounts.get(m.winner) ?? 0) + 1);
     }
   }
-  const topWinnerEntry = [...winCounts.entries()].sort((a, b) => b[1] - a[1])[0];
-  const topWinner = topWinnerEntry ? `${nameOf(topWinnerEntry[0])} (${topWinnerEntry[1]})` : null;
+  const topWinners: ReportWinnerRow[] = [...winCounts.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 6)
+    .map(([id, wins]) => ({ name: nameOf(id), wins }));
+  const topWinner = topWinners[0] ? `${topWinners[0].name} (${topWinners[0].wins})` : null;
 
-  const scored = matches.filter((m) => m.score_data);
-  const biggest = scored.sort(
+  const scored = doneMatches.filter((m) => m.score_data);
+  const biggest = [...scored].sort(
     (a, b) =>
       Math.abs(b.score_data!.home - b.score_data!.away) -
       Math.abs(a.score_data!.home - a.score_data!.away)
   )[0];
+  const totalPoints = scored.reduce(
+    (sum, m) => sum + (m.score_data!.home ?? 0) + (m.score_data!.away ?? 0),
+    0
+  );
+
+  const draws = doneMatches.filter((m) => m.result_type === "empate").length;
+  const walkovers = doneMatches.filter((m) => m.result_type === "wo").length;
+  const decidedMatches = doneMatches.filter((m) => m.winner && m.result_type !== "wo").length;
 
   return {
     tournamentName: tournament.name,
@@ -413,6 +459,8 @@ export function buildReportData(
       avatar: avatarByPlayerId[linha.playerId] ?? null,
       stageName: linha.stageName,
     })),
+    gameUsage,
+    topWinners,
     champion,
     championAvatar,
     runnerUp,
@@ -421,11 +469,15 @@ export function buildReportData(
     thirdAvatar,
     stats: {
       totalMatches: matches.length,
-      playedMatches: matches.filter(
-        (m) => m.state === "done" && !(m.format_data as { isBye?: boolean }).isBye
-      ).length,
+      playedMatches: doneMatches.length,
+      decidedMatches,
+      draws,
+      walkovers,
       totalPlayers: players.length,
       totalStages: stages.length,
+      totalGamesPlayed,
+      distinctGamesPlayed: gameUsage.length,
+      totalPoints,
       mostUsedGame,
       topWinner,
       biggestScore: biggest?.score_data?.display ?? null,

@@ -1072,3 +1072,52 @@ depois quem caiu na fase 1).
 ## 71. Estado
 
 **493 testes passando**, build limpo. Deploy pendente (usuário sobe).
+
+## 72. Sorteio de jogo — série agora persiste na hora
+
+Bug: no modo `participants`/`specialty_random`, o "Sortear novamente" de cada
+round (`rerollRoundGame`), o select manual (`updateRoundGame`) e o veto
+(`vetoRoundGame`) mexiam **só no estado local** — o banco continuava com o jogo
+antigo, então tela principal e PDF mostravam o jogo velho. O sorteio do jogo
+único (`drawMatchGame`) já gravava na hora; ficou inconsistente.
+
+- Novo helper `persistSeriesDetails(next)` em `partidas/[matchId]/page.tsx`:
+  grava `score_details` na hora **quando a série já existe no banco**
+  (`match.score_details` já tem `gameId`). No preparo inicial (série ainda não
+  salva) segue valendo o botão "Salvar escolhas" — nada muda.
+- `rerollRoundGame`/`updateRoundGame`/`vetoRoundGame` agora chamam
+  `void persistSeriesDetails(nextDetails)`.
+
+## 73. Sorteio prioriza jogos inéditos
+
+- `assignment.ts` (`createGameAssigner`): após o filtro de prioridade, restringe
+  aos candidatos de **menor uso** naquela geração (`menorUso`). Cada jogo entra
+  antes de qualquer repetição; peso/sorteio decidem o desempate. Não quebra os
+  testes (todos usam `rng=()=>0` e não fixam distribuição).
+- `partidas/[matchId]/page.tsx`: memo `usedGameIdsInTournament` (todos os
+  `game_id` + `score_details.gameId` do torneio, menos a própria partida).
+  `drawMatchGame` e `rerollRoundGame`/`vetoRoundGame` passam isso em
+  `usedGameIds` com `avoidRepeatedGame: true` → o sorteio prefere jogos que
+  ainda não rolaram no torneio, e só repete quando não há inédito.
+
+## 74. Tela principal reflete o jogo da série + refresh mobile
+
+- `torneios/[id]/page.tsx` `MatchRowItem`: além de `game_id`, mostra os jogos da
+  série a partir de `score_details` (`seriesGameNames`, junta com " · "). Antes
+  série aparecia como "Jogo a escolher na hora" mesmo já definida. Em partida
+  concluída sem jogo mostra "Sem jogo registrado".
+- Novo `useEffect` recarrega (`load`) no `visibilitychange`/`pageshow` — no PWA
+  o back restaurava a página do cache sem o realtime ter chegado.
+
+## 75. Relatório — redesign das estatísticas + novos dados
+
+- `report-data.ts` `ReportStats` ganhou: `decidedMatches`, `draws`,
+  `walkovers`, `totalGamesPlayed`, `distinctGamesPlayed`, `totalPoints`.
+  Contagem agora só sobre `doneMatches` (state done, não-bye).
+- Novos campos em `ReportData`: `gameUsage: {name,count}[]` (jogos mais
+  disputados, contando rounds) e `topWinners: {name,wins}[]` (até 6).
+- `mostUsedGame` voltou a ser só o nome (o teste `report-bracket.test.tsx:134`
+  segue verde). A contagem aparece na tabela `gameUsage`.
+- `report-document.tsx`: "Estatísticas" agora é um grid de cards (`statCard`,
+  `statValue`, `statLabel`, `statHint`) + duas colunas: "Jogos mais disputados"
+  (barra proporcional `barTrack`/`barFill`) e "Mais vitórias" (ranking).

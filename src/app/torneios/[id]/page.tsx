@@ -130,6 +130,22 @@ export default function TournamentOverviewPage() {
     };
   }, [id, load]);
 
+  // No celular (PWA), voltar da tela da partida costuma restaurar esta página
+  // do cache sem refazer a busca — o realtime pode não ter chegado e o card
+  // fica com o jogo antigo. Recarregar quando a aba volta a ficar visível
+  // garante que o resultado/sorteio recém-salvo apareça.
+  useEffect(() => {
+    const recarregarSeVisivel = () => {
+      if (document.visibilityState === "visible") load();
+    };
+    document.addEventListener("visibilitychange", recarregarSeVisivel);
+    window.addEventListener("pageshow", recarregarSeVisivel);
+    return () => {
+      document.removeEventListener("visibilitychange", recarregarSeVisivel);
+      window.removeEventListener("pageshow", recarregarSeVisivel);
+    };
+  }, [load]);
+
   const nameById = useMemo(
     () => Object.fromEntries(players.map((p) => [p.id, p.name])),
     [players]
@@ -1603,6 +1619,16 @@ function MatchRowItem({
 
   const playable = match.state === "pending" && !isBye;
 
+  // O jogo da partida pode morar em `game_id` (jogo único) ou, nas séries em
+  // que cada round tem seu jogo, em `score_details`. A tela principal lia só o
+  // primeiro, então série aparecia como "a escolher" mesmo já definida. Aqui
+  // resolvemos os dois casos para o card refletir o que está no banco.
+  const seriesGameNames = (match.score_details ?? [])
+    .map((detail) => (detail.gameId ? gameNameById[detail.gameId] : null))
+    .filter((name): name is string => Boolean(name));
+  const singleGameName = match.game_id ? gameNameById[match.game_id] : null;
+  const gameLine = singleGameName ?? (seriesGameNames.length > 0 ? seriesGameNames.join(" · ") : null);
+
   // Os ids de quem joga a partida, na ordem do confronto. Em duplas são os dois
   // de cada lado; individual, um de cada. Alimenta as fotinhas do card.
   const participantIds: string[] = isRoundRobin
@@ -1643,11 +1669,13 @@ function MatchRowItem({
             )}
             {label}
           </p>
-          {match.game_id && gameNameById[match.game_id] && (
-            <p className="mt-0.5 text-xs text-text-muted">{gameNameById[match.game_id]}</p>
+          {gameLine && (
+            <p className="mt-0.5 text-xs text-text-muted">{gameLine}</p>
           )}
-          {!match.game_id && !isBye && (
-            <p className="mt-0.5 text-xs text-warning">Jogo a escolher na hora</p>
+          {!gameLine && !isBye && (
+            <p className="mt-0.5 text-xs text-warning">
+              {match.state === "pending" ? "Jogo a escolher na hora" : "Sem jogo registrado"}
+            </p>
           )}
           {(match.format_data as { gameAssignmentStyle?: string }).gameAssignmentStyle === "revezamento" && (
             <p className="mt-0.5 text-xs text-brand-cyan">Jogo 1x1 em revezamento · melhor de 3</p>

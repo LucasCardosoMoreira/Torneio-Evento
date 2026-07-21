@@ -107,6 +107,33 @@ const s = StyleSheet.create({
   geralFoto: { width: 13, height: 13, borderRadius: 6.5, marginRight: 4, objectFit: "cover" },
   participanteNome: { fontSize: 9, color: C.body },
 
+  // Painel de estatísticas: cards com número em destaque, no lugar da antiga
+  // tabela corrida de duas colunas — mais fácil de ler no papel e no celular.
+  statGrid: { flexDirection: "row", flexWrap: "wrap", gap: 7, marginTop: 4 },
+  statCard: {
+    width: "31.5%",
+    borderWidth: 0.7,
+    borderColor: C.line,
+    borderRadius: 5,
+    backgroundColor: C.zebra,
+    paddingHorizontal: 9,
+    paddingVertical: 8,
+  },
+  statValue: { fontSize: 16, fontWeight: 700, color: C.ink },
+  statLabel: {
+    fontSize: 6.5,
+    color: C.muted,
+    fontWeight: 700,
+    letterSpacing: 0.5,
+    textTransform: "uppercase",
+  },
+  statHint: { fontSize: 6.5, color: C.muted, marginTop: 1 },
+  // Duas colunas lado a lado (jogos mais disputados / ranking de vitórias).
+  twoCol: { flexDirection: "row", gap: 14, marginTop: 4 },
+  col: { flex: 1, minWidth: 0 },
+  barTrack: { height: 4, borderRadius: 2, backgroundColor: "#E2E8F0", marginTop: 3 },
+  barFill: { height: 4, borderRadius: 2, backgroundColor: C.cyan },
+
   bracketHero: {
     backgroundColor: C.panel,
     borderRadius: 6,
@@ -843,20 +870,66 @@ export function TournamentReport({
         )}
 
         <Text style={s.h2}>Estatísticas</Text>
-        {[
-          ["Total de partidas", String(data.stats.totalMatches)],
-          ["Partidas disputadas", String(data.stats.playedMatches)],
-          ["Jogadores", String(data.stats.totalPlayers)],
-          ["Fases", String(data.stats.totalStages)],
-          ["Jogo mais usado", data.stats.mostUsedGame ?? "-"],
-          ["Jogador com mais vitórias", data.stats.topWinner ?? "-"],
-          ["Placar mais elástico", data.stats.biggestScore ?? "-"],
-        ].map(([label, value], i) => (
-          <View key={label} style={[s.row, ...(i % 2 ? [s.rowZebra] : [])]} wrap={false}>
-            <Text style={[s.cell, { width: "60%", color: C.muted }]}>{label}</Text>
-            <Text style={[s.cell, { width: "40%", fontWeight: 700 }]}>{value}</Text>
+        <View style={s.statGrid}>
+          {[
+            { value: String(data.stats.playedMatches), label: "Partidas disputadas", hint: `de ${data.stats.totalMatches} no total` },
+            { value: String(data.stats.totalGamesPlayed), label: "Jogos disputados", hint: `${data.stats.distinctGamesPlayed} títulos diferentes` },
+            { value: String(data.stats.totalPlayers), label: "Jogadores", hint: `${data.stats.totalStages} ${data.stats.totalStages === 1 ? "fase" : "fases"}` },
+            { value: String(data.stats.decidedMatches), label: "Decididas na quadra", hint: "com vencedor definido" },
+            { value: String(data.stats.draws), label: "Empates", hint: `${data.stats.walkovers} por W.O.` },
+            { value: String(data.stats.totalPoints), label: "Pontos marcados", hint: data.stats.biggestScore ? `maior placar ${data.stats.biggestScore}` : "no torneio" },
+          ].map((stat) => (
+            <View key={stat.label} style={s.statCard} wrap={false}>
+              <Text style={s.statValue}>{stat.value}</Text>
+              <Text style={s.statLabel}>{stat.label}</Text>
+              <Text style={s.statHint}>{stat.hint}</Text>
+            </View>
+          ))}
+        </View>
+
+        {(data.gameUsage.length > 0 || data.topWinners.length > 0) && (
+          <View style={s.twoCol}>
+            {data.gameUsage.length > 0 && (
+              <View style={s.col}>
+                <Text style={s.h3}>Jogos mais disputados</Text>
+                {data.gameUsage.slice(0, 6).map((jogo) => {
+                  const max = data.gameUsage[0]?.count || 1;
+                  return (
+                    <View key={jogo.name} style={{ marginBottom: 5 }} wrap={false}>
+                      <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+                        <Text style={[s.cell, { flex: 1, marginRight: 6 }]}>{jogo.name}</Text>
+                        <Text style={[s.cell, { fontWeight: 700 }]}>{jogo.count}</Text>
+                      </View>
+                      <View style={s.barTrack}>
+                        <View style={[s.barFill, { width: `${Math.round((jogo.count / max) * 100)}%` }]} />
+                      </View>
+                    </View>
+                  );
+                })}
+              </View>
+            )}
+            {data.topWinners.length > 0 && (
+              <View style={s.col}>
+                <Text style={s.h3}>Mais vitórias</Text>
+                {data.topWinners.map((jogador, i) => (
+                  <View
+                    key={`${jogador.name}-${i}`}
+                    style={[s.row, { alignItems: "center" }, ...(i % 2 ? [s.rowZebra] : [])]}
+                    wrap={false}
+                  >
+                    <Text style={[s.cell, { width: 20, color: i === 0 ? C.gold : C.muted, fontWeight: 700 }]}>
+                      {i + 1}º
+                    </Text>
+                    <Text style={[s.cell, { flex: 1, fontWeight: i === 0 ? 700 : 400 }]}>{jogador.name}</Text>
+                    <Text style={[s.cell, { fontWeight: 700 }]}>
+                      {jogador.wins} {jogador.wins === 1 ? "vitória" : "vitórias"}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            )}
           </View>
-        ))}
+        )}
 
         <Text style={s.h2}>Participantes ({data.players.length})</Text>
         {data.players.length === 0 ? (
