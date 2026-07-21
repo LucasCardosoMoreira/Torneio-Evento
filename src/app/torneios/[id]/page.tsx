@@ -27,6 +27,7 @@ import { Collapsible } from "@/components/ui/collapsible";
 import { Avatar } from "@/components/ui/avatar";
 import { fetchAvatarByPlayerId } from "@/lib/avatars/tournament";
 import { computeFinalRanking, computeStagePodium, isStageComplete, matchRowsToGroupResults } from "@/lib/formats/stageRanking";
+import { classificacaoGeralDoTorneio } from "@/lib/formats/classificacaoGeral";
 import type { GroupStageConfig } from "@/lib/formats/groupStage/types";
 import type { SwissConfig } from "@/lib/formats/swiss/types";
 import { routeRowToRota, type RouteRow } from "@/lib/routing/db";
@@ -68,6 +69,9 @@ export default function TournamentOverviewPage() {
   const [adjustments, setAdjustments] = useState<StandingAdjustmentRow[]>([]);
   const [advancing, setAdvancing] = useState(false);
   const [error, setError] = useState("");
+  // Duas visões da mesma tela: "fases" (chaves + tabelas de classificação) e
+  // "partidas" (a lista onde se registram os resultados).
+  const [aba, setAba] = useState<"fases" | "partidas">("partidas");
   const [review, setReview] = useState<{
     dest: StageRow;
     entrantes: string[];
@@ -572,6 +576,16 @@ export default function TournamentOverviewPage() {
     };
   }, [stages, matches, nameById]);
 
+  // Classificação geral do torneio (todas as fases combinadas). Só faz sentido
+  // com o torneio fechado; é a mesma usada no relatório em PDF.
+  const classificacaoGeral = useMemo(
+    () =>
+      tournament?.status === "completed"
+        ? classificacaoGeralDoTorneio(stages, matches, rotas)
+        : [],
+    [tournament?.status, stages, matches, rotas]
+  );
+
   if (!tournament) return <PageLoading />;
 
   const resumeStep = getTournamentResumeStep(id, {
@@ -660,6 +674,36 @@ export default function TournamentOverviewPage() {
         </div>
       )}
 
+      {classificacaoGeral.length > 0 && (
+        <div className="mt-6">
+          <Card>
+            <div className="flex items-center gap-2">
+              <Badge tone="gold">Classificação geral</Badge>
+              <span className="text-xs text-text-muted">todas as fases combinadas</span>
+            </div>
+            <ol className="mt-4 flex flex-col gap-1.5">
+              {classificacaoGeral.map((linha, i) => (
+                <li
+                  key={linha.playerId}
+                  className={`flex items-center gap-3 rounded-lg px-3 py-2 ${i === 0 ? "bg-brand-gold/10" : "bg-surface-secondary"}`}
+                >
+                  <span className={`w-7 shrink-0 text-center font-display text-sm font-bold ${i === 0 ? "text-brand-gold" : "text-text-muted"}`}>
+                    {linha.position}º
+                  </span>
+                  <Avatar name={nameById[linha.playerId] ?? "?"} avatarPath={avatarById[linha.playerId]} size="sm" />
+                  <span className="min-w-0 flex-1 truncate text-sm font-semibold text-text-primary">
+                    {nameById[linha.playerId] ?? "—"}
+                  </span>
+                  <span className="shrink-0 text-xs text-text-muted">
+                    {i === 0 ? "Campeão" : `até ${linha.stageName}`}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </Card>
+        </div>
+      )}
+
       {error && (
         <div className="mt-6">
           <Alert>{error}</Alert>
@@ -724,7 +768,27 @@ export default function TournamentOverviewPage() {
         </Card>
       )}
 
-      <div className="mt-8 flex flex-col gap-8">
+      <div className="mt-8 grid grid-cols-2 gap-1 rounded-xl border border-border-default bg-surface-secondary p-1">
+        {([
+          ["fases", "Chaves e tabelas"],
+          ["partidas", "Partidas"],
+        ] as const).map(([valor, rotulo]) => (
+          <button
+            key={valor}
+            type="button"
+            onClick={() => setAba(valor)}
+            className={`min-h-11 rounded-lg px-4 py-2 text-sm font-semibold transition ${
+              aba === valor
+                ? "bg-surface-primary text-text-primary shadow-sm"
+                : "text-text-muted hover:text-text-secondary"
+            }`}
+          >
+            {rotulo}
+          </button>
+        ))}
+      </div>
+
+      <div className="mt-6 flex flex-col gap-8">
         {stages.map((stage, i) => {
           const stageMatches = matches.filter((m) => m.stage_id === stage.id);
           const nextStage = stages[i + 1];
@@ -771,7 +835,7 @@ export default function TournamentOverviewPage() {
                   </Badge>
                   <h2 className="font-display text-lg font-bold text-text-primary">{stage.name}</h2>
                 </div>
-                {isElimination && stageMatches.length > 0 && (
+                {aba === "fases" && isElimination && stageMatches.length > 0 && (
                   <Link
                     href={`/torneios/${id}/chave?fase=${stage.id}`}
                     className="text-sm font-medium text-brand-cyan hover:underline"
@@ -781,6 +845,7 @@ export default function TournamentOverviewPage() {
                 )}
               </div>
 
+              {aba === "fases" && (<>
               {stageMatches.length === 0 &&
                 (() => {
                   const entradas = rotas.filter((r) => r.faseDestinoId === stage.id);
@@ -941,7 +1006,14 @@ export default function TournamentOverviewPage() {
                   onChanged={load}
                 />
               )}
+              </>)}
 
+              {aba === "partidas" && (<>
+              {stageMatches.length === 0 && (
+                <p className="mt-3 text-sm text-text-muted">
+                  Nenhuma partida gerada nesta fase ainda. Veja a aba “Chaves e tabelas”.
+                </p>
+              )}
               {organizer && isSwiss && stageMatches.length > 0 && !swissDone && !swissRoundOpen && (
                 <div className="mt-4">
                   <Card highlight>
@@ -1005,8 +1077,9 @@ export default function TournamentOverviewPage() {
                   </div>
                 );
               })()}
+              </>)}
 
-              {organizer && rotas.length === 0 && complete && nextStage && stageMatches.length > 0 && (
+              {aba === "fases" && organizer && rotas.length === 0 && complete && nextStage && stageMatches.length > 0 && (
                 <div className="mt-4">
                   <Card highlight>
                     <p className="text-sm text-text-secondary">

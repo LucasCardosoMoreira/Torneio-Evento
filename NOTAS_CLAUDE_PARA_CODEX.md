@@ -1138,3 +1138,24 @@ Pedido do usuário: estatísticas "de todas as fases juntas".
   vitórias" saiu (a tabela cobre). `gameUsage` virou seção própria full-width.
 - `topWinners` continua no `ReportData` (só não é mais renderizado); estilos
   `twoCol`/`col` ficaram sem uso — inofensivo.
+
+## 77. Tela principal — classificação geral + abas
+
+`torneios/[id]/page.tsx`:
+
+- **Classificação geral no app**: memo `classificacaoGeral` chama
+  `classificacaoGeralDoTorneio(stages, matches, rotas)` só quando
+  `tournament.status === "completed"`. Renderiza um `Card` (Badge dourado +
+  lista posição/foto/nome/"até <fase>"; 1º = "Campeão") logo abaixo do card de
+  concluído, ACIMA das abas — some enquanto o torneio não fecha.
+- **Duas abas** (`aba: "fases" | "partidas"`, default "partidas"): barra
+  segmentada (grid-cols-2). Dentro do `.map` de fases, o conteúdo foi separado:
+  - `aba === "fases"`: link "Ver chave", mensagens de fase não gerada / "Revisar
+    e gerar", tabelas (Standings/RoundRobin/Group/Swiss), card de desempate,
+    `StandingAdjustments` e o botão "Gerar próxima fase". Envolto em
+    `{aba === "fases" && (<> ... </>)}` (itens contíguos) + o botão de avançar
+    fase com `aba === "fases" &&` no if.
+  - `aba === "partidas"`: botão "Revisar próxima rodada" (suíço) e os blocos de
+    partidas por rodada (`Collapsible` + `MatchRowItem`). Fase sem partidas
+    mostra nota curta apontando para a aba "Chaves e tabelas".
+  - O cabeçalho da fase (badge + nome) aparece nas duas abas.
