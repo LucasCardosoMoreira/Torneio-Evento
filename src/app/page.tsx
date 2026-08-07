@@ -70,12 +70,31 @@ export default function Dashboard() {
     return () => { supabase.removeChannel(channel); };
   }, [load]);
 
+  const orderedTournaments = tournaments
+    ? [...tournaments].sort((a, b) => {
+        const priority: Record<TournamentStatus, number> = {
+          in_progress: 0,
+          draft: 1,
+          completed: 2,
+        };
+        return priority[a.status] - priority[b.status] ||
+          new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+      })
+    : null;
+
   return (
     <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <PageTitle subtitle="Jogue. Compita. Conquiste.">Torneios</PageTitle>
-        <ButtonLink href="/torneios/novo">Criar torneio</ButtonLink>
+        <ButtonLink href="/torneios/novo" className="hidden sm:inline-flex">Criar torneio</ButtonLink>
       </div>
+
+      <ButtonLink
+        href="/torneios/novo"
+        className="fixed bottom-[76px] right-4 z-30 shadow-2xl shadow-brand-purple/30 sm:hidden"
+      >
+        + Criar torneio
+      </ButtonLink>
 
       {tournaments === null && (
         <div className="mt-8 space-y-3">
@@ -98,7 +117,7 @@ export default function Dashboard() {
       )}
 
       <ul className="mt-8 grid gap-3 sm:grid-cols-2">
-        {tournaments?.map((t) => {
+        {orderedTournaments?.map((t) => {
           const phases = stages.filter((s) => s.tournament_id === t.id);
           const current = phases.find((s) => s.status === "in_progress");
           const status = STATUS[t.status];

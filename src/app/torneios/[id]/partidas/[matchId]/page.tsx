@@ -1047,10 +1047,21 @@ export default function RecordMatchPage() {
   const oneVsOneTeams = specialTeams;
 
   return (
-    <main className="mx-auto max-w-md px-4 py-8 sm:px-6">
+    <main className="mx-auto max-w-md px-4 py-8 pb-40 sm:px-6 md:pb-8">
       <PageTitle subtitle={`${stage.name} · Rodada ${match.round}`}>
         {editing ? "Editar resultado" : isRankingTiebreak ? "Partida de desempate" : "Registrar resultado"}
       </PageTitle>
+
+      <div className="fixed inset-x-0 bottom-[60px] z-30 border-t border-border-default bg-background-secondary/97 px-4 py-3 shadow-[0_-8px_30px_rgba(0,0,0,0.35)] backdrop-blur md:hidden">
+        <Button
+          onClick={saveWithScore}
+          loading={submitting}
+          disabled={disabled}
+          className="mx-auto w-full max-w-md"
+        >
+          {editing ? "Salvar alterações" : "Salvar resultado"}
+        </Button>
+      </div>
 
       {sides && (
         <div className="mt-4 flex items-center gap-2 rounded-xl border border-border-default bg-surface-primary px-3 py-3">

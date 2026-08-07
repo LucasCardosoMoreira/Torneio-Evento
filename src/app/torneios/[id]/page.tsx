@@ -595,6 +595,28 @@ export default function TournamentOverviewPage() {
     [tournament?.status, stages, matches, rotas]
   );
 
+  const nextPendingMatch = useMemo(() => {
+    const stagePosition = new Map(stages.map((stage) => [stage.id, stage.position]));
+    return [...matches]
+      .filter(
+        (match) =>
+          match.state === "pending" &&
+          !Boolean((match.format_data as { isBye?: boolean }).isBye)
+      )
+      .sort((a, b) => {
+        if (a.scheduled_at && b.scheduled_at) {
+          const scheduled = new Date(a.scheduled_at).getTime() - new Date(b.scheduled_at).getTime();
+          if (scheduled !== 0) return scheduled;
+        } else if (a.scheduled_at) return -1;
+        else if (b.scheduled_at) return 1;
+        return (
+          (stagePosition.get(a.stage_id) ?? 0) - (stagePosition.get(b.stage_id) ?? 0) ||
+          a.round - b.round ||
+          a.position - b.position
+        );
+      })[0] ?? null;
+  }, [matches, stages]);
+
   if (!tournament) return <PageLoading />;
 
   const resumeStep = getTournamentResumeStep(id, {
@@ -612,7 +634,7 @@ export default function TournamentOverviewPage() {
         >
           {tournament.name}
         </PageTitle>
-        <div className="flex flex-wrap gap-2">
+        <div className="hidden flex-wrap gap-2 sm:flex">
           <Link
             href={`/torneios/${id}/fases`}
             className="inline-flex min-h-11 items-center justify-center rounded-lg border border-border-highlight bg-surface-secondary px-4 py-2.5 text-sm font-semibold text-text-primary transition hover:bg-surface-elevated"
@@ -632,6 +654,22 @@ export default function TournamentOverviewPage() {
             Baixar relatório PDF
           </a>
         </div>
+        <details className="relative sm:hidden">
+          <summary className="flex min-h-12 cursor-pointer list-none items-center justify-center rounded-xl border border-border-highlight bg-surface-secondary px-4 text-sm font-semibold text-text-primary marker:hidden">
+            Mais ações
+          </summary>
+          <div className="absolute right-0 z-20 mt-2 flex w-56 flex-col overflow-hidden rounded-xl border border-border-highlight bg-surface-elevated p-1 shadow-2xl">
+            <Link href={`/torneios/${id}/fases`} className="flex min-h-12 items-center rounded-lg px-3 text-sm font-semibold text-text-primary">
+              Fases e rotas
+            </Link>
+            <Link href={`/torneios/${id}/historico`} className="flex min-h-12 items-center rounded-lg px-3 text-sm font-semibold text-text-primary">
+              Histórico
+            </Link>
+            <a href={`/api/torneios/${id}/relatorio`} className="flex min-h-12 items-center rounded-lg px-3 text-sm font-semibold text-brand-gold">
+              Baixar relatório PDF
+            </a>
+          </div>
+        </details>
       </div>
 
       {canResumeSetup && (
@@ -655,6 +693,38 @@ export default function TournamentOverviewPage() {
             </Link>
           </div>
         </Card>
+      )}
+
+      {tournament.status === "in_progress" && nextPendingMatch && (
+        <section className="mt-6" aria-labelledby="proxima-partida">
+          <div className="mb-2 flex items-center justify-between gap-3">
+            <div>
+              <p id="proxima-partida" className="text-xs font-bold uppercase tracking-[0.16em] text-brand-cyan">
+                Próxima partida
+              </p>
+              <p className="mt-1 text-xs text-text-muted">
+                {stages.find((stage) => stage.id === nextPendingMatch.stage_id)?.name}
+                {nextPendingMatch.scheduled_at
+                  ? ` · ${new Date(nextPendingMatch.scheduled_at).toLocaleString("pt-BR")}`
+                  : " · pronta para jogar"}
+              </p>
+            </div>
+            <Badge tone="purple">Agora</Badge>
+          </div>
+          <ul>
+            <MatchRowItem
+              match={nextPendingMatch}
+              tournamentId={id}
+              nameById={nameById}
+              avatarById={avatarById}
+              gameNameById={gameNameById}
+              isRoundRobin={
+                stages.find((stage) => stage.id === nextPendingMatch.stage_id)?.format_type ===
+                "round_robin_doubles"
+              }
+            />
+          </ul>
+        </section>
       )}
 
       {tournament.status === "completed" && tournament.podium && (
@@ -1780,7 +1850,7 @@ function MatchRowItem({
         {match.state === "done" ? (
           <Link
             href={`/torneios/${tournamentId}/partidas/${match.id}`}
-            className="flex items-center gap-2"
+            className="flex min-h-11 w-full items-center justify-end gap-2 rounded-lg px-2 sm:w-auto"
           >
             {match.score_data && (
               <span className="tabular font-display text-sm font-bold text-text-primary">
@@ -1792,7 +1862,7 @@ function MatchRowItem({
         ) : playable ? (
           <Link
             href={`/torneios/${tournamentId}/partidas/${match.id}`}
-            className="text-sm font-semibold text-brand-cyan hover:underline"
+            className="inline-flex min-h-12 w-full items-center justify-center rounded-xl bg-brand-cyan/10 px-4 text-sm font-semibold text-brand-cyan active:bg-brand-cyan/20 sm:min-h-11 sm:w-auto"
           >
             {organizer ? "Registrar resultado" : "Ver partida"}
           </Link>
