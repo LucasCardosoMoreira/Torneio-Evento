@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useOrganizer } from "@/components/organizer/organizer-context";
 
 /**
  * Barra de abas fixa no rodapé — só no celular.
@@ -15,7 +16,7 @@ const ABAS = [
   {
     href: "/",
     label: "Torneios",
-    match: (p: string) => p === "/" || p.startsWith("/torneios"),
+    match: (p: string) => p === "/" || p === "/torneios" || p.startsWith("/torneios/novo"),
     icon: (
       <path d="M6 4h12v3a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V4Zm0 1H3v1a3 3 0 0 0 3 3m12-4h3v1a3 3 0 0 1-3 3M9 15h6m-3-4v4m-2 3h4" />
     ),
@@ -40,6 +41,23 @@ const ABAS = [
 
 export function MobileTabBar() {
   const pathname = usePathname();
+  const { tournamentId } = useOrganizer();
+  const items = tournamentId
+    ? [
+        ABAS[0],
+        {
+          href: `/torneios/${tournamentId}`,
+          label: "Partidas",
+          match: (path: string) =>
+            path === `/torneios/${tournamentId}` ||
+            path.startsWith(`/torneios/${tournamentId}/partidas/`),
+          icon: (
+            <path d="M8 5h8m-9 4h10M6 13h12m-9 4h6M5 3h14a2 2 0 0 1 2 2v14l-3-2-3 2-3-2-3 2-3-2-3 2V5a2 2 0 0 1 2-2Z" />
+          ),
+        },
+        ...ABAS.slice(1),
+      ]
+    : ABAS;
 
   return (
     <nav
@@ -47,7 +65,7 @@ export function MobileTabBar() {
       className="fixed inset-x-0 bottom-0 z-40 border-t border-border-default bg-background-secondary/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
     >
       <ul className="mx-auto flex max-w-md items-stretch justify-around">
-        {ABAS.map((aba) => {
+        {items.map((aba) => {
           const active = aba.match(pathname);
           return (
             <li key={aba.href} className="flex-1">

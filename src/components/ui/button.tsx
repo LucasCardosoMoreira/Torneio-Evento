@@ -3,10 +3,10 @@ import Link from "next/link";
 type Variant = "primary" | "secondary" | "gold" | "danger";
 
 const base =
-  "inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold " +
+  "inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold " +
   "transition disabled:cursor-not-allowed disabled:opacity-40 " +
-  // 44px min touch target for use on a phone during a live event.
-  "min-h-11";
+  // 48px no celular: confortável para uso com uma mão durante o evento.
+  "min-h-12 sm:min-h-11";
 
 const variants: Record<Variant, string> = {
   primary: "text-white shadow-lg shadow-brand-purple/20 hover:brightness-110",

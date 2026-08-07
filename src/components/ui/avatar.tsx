@@ -50,9 +50,9 @@ export function Avatar({
     >
       {iniciaisDe(name)}
       {url && (
-        // eslint-disable-next-line @next/next/no-img-element -- o Image do Next
         // exigiria liberar o host do Supabase em next.config e otimizar no
         // servidor; a foto já sai do navegador em 256px e ~10 KB.
+        // eslint-disable-next-line @next/next/no-img-element -- URL dinâmica do bucket; arquivo já otimizado em 256 px.
         <img
           src={url}
           alt=""

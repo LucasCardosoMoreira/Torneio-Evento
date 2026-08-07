@@ -91,6 +91,28 @@ body {
   font-family: var(--font-sans-body), system-ui, sans-serif;
 }
 
+html {
+  scroll-padding-bottom: 9rem;
+}
+
+button,
+a,
+input,
+select,
+textarea,
+summary {
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Evita o zoom automático do Safari ao focar campos no smartphone. */
+@media (max-width: 767px) {
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
 /* Numbers in scores and standings must not jitter as they update. */
 .tabular {
   font-variant-numeric: tabular-nums;

@@ -16,7 +16,7 @@ export function Card({
 }) {
   const inner = (
     <div
-      className={`rounded-xl border bg-surface-primary p-4 shadow-sm ${
+      className={`rounded-2xl border bg-surface-primary p-4 shadow-sm ${
         highlight ? "border-transparent" : "border-border-default"
       } ${href ? "transition hover:border-border-highlight hover:bg-surface-secondary" : ""} ${className}`}
     >
@@ -25,7 +25,7 @@ export function Card({
   );
 
   const wrapped = highlight ? (
-    <div className="rounded-xl p-px" style={{ background: "var(--gradient-brand)" }}>
+    <div className="rounded-2xl p-px" style={{ background: "var(--gradient-brand)" }}>
       {inner}
     </div>
   ) : (
@@ -86,7 +86,7 @@ export function Badge({
 /* --------------------------------- Input --------------------------------- */
 
 export const inputClass =
-  "w-full min-h-11 rounded-lg border border-border-default bg-background-tertiary px-3 py-2 text-sm " +
+  "w-full min-h-12 rounded-xl border border-border-default bg-background-tertiary px-3 py-2 text-base sm:min-h-11 sm:text-sm " +
   "text-text-primary placeholder:text-text-muted transition focus:border-brand-cyan";
 
 export function Field({
