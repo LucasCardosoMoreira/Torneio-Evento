@@ -31,7 +31,10 @@ import {
   cloneTournamentPhase,
   formatLabel,
   newTournamentPhase,
+  normalizeTournamentPhaseDraft,
   phaseConfigFor,
+  phaseDraftMatchLimitProblems,
+  phaseDraftRuleProblems,
   type PhaseDraft,
 } from "@/lib/tournament-builder/draft";
 
@@ -91,7 +94,9 @@ function loadPersistedDraft(): PersistedDraft | null {
     return {
       version: DRAFT_VERSION,
       name: parsed.name,
-      phases: parsed.phases as PhaseDraft[],
+      phases: parsed.phases.map((phase, index) =>
+        normalizeTournamentPhaseDraft(phase as Partial<PhaseDraft>, index)
+      ),
       routes: parsed.routes as Rota[],
       selectedPersonIds: parsed.selectedPersonIds,
       selectedGameIds: parsed.selectedGameIds,
@@ -204,6 +209,11 @@ export default function NewTournamentPage() {
     [draftRoutes, flowPhases, selectedPersonIds.length]
   );
 
+  const matchLimitProblems = useMemo(
+    () => phaseDraftMatchLimitProblems(phases, draftRoutes, selectedPersonIds.length),
+    [draftRoutes, phases, selectedPersonIds.length]
+  );
+
   const draftRequirements = useMemo(
     () =>
       pendenciasDoRascunho({
@@ -309,7 +319,12 @@ export default function NewTournamentPage() {
           .map((problem) => problem.mensagem),
       ];
     }
-    if (targetStep === 4) return [];
+    if (targetStep === 4) {
+      return [
+        ...phases.flatMap((phase, index) => phaseDraftRuleProblems(phase, index)),
+        ...matchLimitProblems,
+      ];
+    }
 
     const minimumPlayers = MIN_PLAYERS_BY_FORMAT[phases[0]?.formatType ?? "round_robin"];
     const finalProblems = [
@@ -320,6 +335,8 @@ export default function NewTournamentPage() {
           ]
         : []),
       ...(selectedGameIds.length === 0 ? ["Selecione pelo menos 1 jogo."] : []),
+      ...phases.flatMap((phase, index) => phaseDraftRuleProblems(phase, index)),
+      ...matchLimitProblems,
       ...flowProblems
         .filter((problem) => problem.gravidade === "erro")
         .map((problem) => problem.mensagem),

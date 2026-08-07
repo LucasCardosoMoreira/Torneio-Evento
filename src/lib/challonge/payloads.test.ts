@@ -100,6 +100,34 @@ describe("integração opcional com Challonge", () => {
     });
   });
 
+  it("preserva três encontros por adversário no plano do Challonge", () => {
+    const result = buildChallongeTournamentPlan({
+      name: "Grupos em três turnos",
+      participantCount: 8,
+      stages: [
+        { formatType: "group_stage", formatConfig: { ...groupConfig, cycles: 3 } },
+        { formatType: "single_elimination", formatConfig: {} },
+      ],
+    });
+    expect(result).toMatchObject({
+      ok: true,
+      document: { data: { attributes: { group_stage_options: { rr_iterations: 3 } } } },
+    });
+  });
+
+  it("recusa uma quantidade de encontros fora do limite local", () => {
+    const result = buildChallongeTournamentPlan({
+      name: "Grupos inválidos",
+      participantCount: 8,
+      stages: [
+        { formatType: "group_stage", formatConfig: { ...groupConfig, cycles: 21 } },
+        { formatType: "single_elimination", formatConfig: {} },
+      ],
+    });
+
+    expect(result).toMatchObject({ ok: false });
+  });
+
   it("recusa grupos desiguais para não perder regras do EVENTO", () => {
     const result = buildChallongeTournamentPlan({
       name: "Grupos desiguais",

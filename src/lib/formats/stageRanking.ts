@@ -36,9 +36,13 @@ export function computeStagePodium(
     const runnerUp = champion && finalPair
       ? [finalPair.p0, finalPair.p1].find((id) => id && id !== champion) ?? null
       : null;
-    const rule = (config as import("../supabase/types").EliminationConfig).thirdPlace ?? "none";
+    const thirdMatch = matches.find((match) => match.external_id === "TERCEIRO-LUGAR");
+    const configuredRule = (config as import("../supabase/types").EliminationConfig).thirdPlace;
+    // Configuração ausente é comum em fases antigas. A presença da partida
+    // distingue um torneio novo (3º ativo por padrão) de uma chave histórica que
+    // foi gerada antes dessa regra e não pode ganhar uma partida retroativamente.
+    const rule = configuredRule ?? (thirdMatch ? "match" : "none");
     if (rule === "match") {
-      const thirdMatch = matches.find((match) => match.external_id === "TERCEIRO-LUGAR");
       return { champion, runnerUp, third: thirdMatch?.winner ?? null, sharedThird: [] };
     }
     const semifinalRound = mainFinal ? mainFinal.round - 1 : -1;
@@ -182,9 +186,15 @@ export function computeFinalRanking(
     }
   }
 
-  return [...seen].sort(
+  const ranking = [...seen].sort(
     (a, b) => (deepestWin[b] ?? 0) - (deepestWin[a] ?? 0) || (winCount[b] ?? 0) - (winCount[a] ?? 0)
   );
+  const podium = computeStagePodium(formatType, matches, config, generatedData);
+  if (!podium.champion || !podium.runnerUp) return ranking;
+  const officialTop = [podium.champion, podium.runnerUp, podium.third].filter(
+    (id): id is string => Boolean(id)
+  );
+  return [...officialTop, ...ranking.filter((id) => !officialTop.includes(id))];
 }
 
 /**

@@ -77,8 +77,20 @@ describe("computeFinalRanking — elimination", () => {
     const matches = [semifinalA, semifinalB, final, thirdMatch];
 
     expect(computeStagePodium("single_elimination", matches, { thirdPlace: "match" }).third).toBe("D");
+    expect(computeStagePodium("single_elimination", matches, {}).third).toBe("D");
     expect(computeStagePodium("single_elimination", matches, { thirdPlace: "shared" }).sharedThird).toEqual(["B", "D"]);
     expect(computeStagePodium("single_elimination", matches, { thirdPlace: "none" }).third).toBeNull();
+    expect(computeFinalRanking("single_elimination", matches, {})).toEqual(["A", "C", "D", "B"]);
+  });
+
+  it("não inventa disputa de terceiro lugar em uma chave antiga", () => {
+    const matches = [
+      elimMatch(1, "A", "B", "A"),
+      { ...elimMatch(1, "C", "D", "C"), position: 2 },
+      elimMatch(2, "A", "C", "A"),
+    ];
+
+    expect(computeStagePodium("single_elimination", matches, {}).third).toBeNull();
   });
 });
 

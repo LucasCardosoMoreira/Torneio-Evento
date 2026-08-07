@@ -225,12 +225,13 @@ export function buildInitialMatchRows(
   if (formatType === "single_elimination") {
     const eliminationConfig = config as import("../supabase/types").EliminationConfig;
     const arrangedPlayers = arrangeEliminationPlayers(playerIds, eliminationConfig);
+    const thirdPlaceRule = eliminationConfig.thirdPlace ?? "match";
     const bracket = generateSingleEliminationBracket(arrangedPlayers, {
-      thirdPlaceMatch: eliminationConfig.thirdPlace === "match",
+      thirdPlaceMatch: thirdPlaceRule === "match",
     });
     return bracket.matches.map((m) => {
       const roundKind: RoundKind = m.id === "TERCEIRO-LUGAR"
-        ? "regular"
+        ? "semifinal"
         : m.round === bracket.rounds && m.slot === 1
           ? "final"
           : m.round === bracket.rounds - 1 ? "semifinal" : "regular";
@@ -466,6 +467,7 @@ export function buildGroupStageRows(
     state: "pending" as MatchState,
     format_data: {
       groupIndex: m.groupIndex,
+      cycle: m.cycle,
       gameAssignmentStyle: gameAssignment?.estilo ?? null,
       gameSelectionMode: stageGameSelection(config),
     },

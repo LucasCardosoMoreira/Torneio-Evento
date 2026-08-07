@@ -1,7 +1,8 @@
-import type {
-  GroupStageConfig,
-  GroupDistribution,
-  UnequalGroupComparison,
+import {
+  groupStageCycles,
+  type GroupStageConfig,
+  type GroupDistribution,
+  type UnequalGroupComparison,
 } from "../formats/groupStage/types";
 import type { SwissConfig, SwissFirstRound, SwissTiebreak } from "../formats/swiss/types";
 import type { Rota } from "../routing/types";
@@ -10,6 +11,8 @@ import { LIMITS } from "../limits";
 import {
   DEFAULT_FIXED_DOUBLES_CONFIG,
   DEFAULT_ROUND_ROBIN_CONFIG,
+  MAX_MATCHES_PER_OPPONENT,
+  MIN_MATCHES_PER_OPPONENT,
   type FixedDoublesConfig,
   type FixedTeamDefinition,
   type RoundRobinConfig,
@@ -150,7 +153,9 @@ export function phaseRowToFormValues(stage: StageRow): PhaseFormValues {
     bestOf: elimination.bestOf ?? 1,
     semifinalBestOf: elimination.semifinalBestOf ?? elimination.bestOf ?? 1,
     finalBestOf: elimination.finalBestOf ?? elimination.bestOf ?? 1,
-    thirdPlace: elimination.thirdPlace ?? "none",
+    thirdPlace: elimination.thirdPlace === "none" || elimination.thirdPlace === undefined
+      ? "match"
+      : elimination.thirdPlace,
     manualOrder: elimination.manualOrder ?? [],
     eliminationPots: elimination.pots ?? [],
     byePlayerIds: elimination.byePlayerIds ?? [],
@@ -161,7 +166,7 @@ export function phaseRowToFormValues(stage: StageRow): PhaseFormValues {
     groupSizes: group.groupSizes ?? [],
     pots: group.pots ?? [],
     manualGroups: group.manualGroups ?? [],
-    doubleRound: group.doubleRound ?? false,
+    doubleRound: group.doubleRound ?? group.cycles === 2,
     qualifyPerGroup: group.qualifyPerGroup ?? 2,
     bestRemaining: group.bestRemaining ?? 0,
     swissRounds: swiss.rounds ?? 4,
@@ -171,7 +176,9 @@ export function phaseRowToFormValues(stage: StageRow): PhaseFormValues {
       "head_to_head", "wins", "opponent_average", "seed",
     ],
     buchholzCutMode: swiss.buchholzCutMode ?? "lowest",
-    cycles: roundRobin.cycles ?? 1,
+    cycles: stage.format_type === "group_stage"
+      ? groupStageCycles({ cycles: group.cycles, doubleRound: group.doubleRound ?? false })
+      : roundRobin.cycles ?? 1,
     fixedFormation: fixed.formation ?? "manual",
     individualStandings: fixed.individualStandings ?? false,
     fixedTeams: fixed.teams ?? [],
@@ -263,8 +270,15 @@ export function buildPhaseWriteFields(
       tiebreakers: values.doublesTiebreakers,
     };
   } else if (values.formatType === "round_robin" || values.formatType === "fixed_doubles") {
-    if (!Number.isInteger(values.cycles) || values.cycles < 1 || values.cycles > 20) {
-      return { ok: false, message: "A quantidade de turnos deve ficar entre 1 e 20." };
+    if (
+      !Number.isInteger(values.cycles) ||
+      values.cycles < MIN_MATCHES_PER_OPPONENT ||
+      values.cycles > MAX_MATCHES_PER_OPPONENT
+    ) {
+      return {
+        ok: false,
+        message: `As partidas contra cada adversário devem ficar entre ${MIN_MATCHES_PER_OPPONENT} e ${MAX_MATCHES_PER_OPPONENT}.`,
+      };
     }
     const common: RoundRobinConfig = {
       ...DEFAULT_ROUND_ROBIN_CONFIG,
@@ -307,11 +321,22 @@ export function buildPhaseWriteFields(
     if (!Number.isInteger(vagas.bestRemaining) || vagas.bestRemaining < 0) {
       return { ok: false, message: "A quantidade de melhores restantes não pode ser negativa." };
     }
+    if (
+      !Number.isInteger(values.cycles) ||
+      values.cycles < MIN_MATCHES_PER_OPPONENT ||
+      values.cycles > MAX_MATCHES_PER_OPPONENT
+    ) {
+      return {
+        ok: false,
+        message: `As partidas contra cada adversário devem ficar entre ${MIN_MATCHES_PER_OPPONENT} e ${MAX_MATCHES_PER_OPPONENT}.`,
+      };
+    }
     formatConfig = {
       ...matchRules,
       groupCount: values.groupCount,
       distribution: values.distribution,
-      doubleRound: values.doubleRound,
+      cycles: values.cycles,
+      doubleRound: values.cycles === 2,
       pointsWin: values.pointsWin,
       pointsDraw: values.pointsDraw,
       pointsLoss: values.pointsLoss,
@@ -358,7 +383,7 @@ export function buildPhaseWriteFields(
       bestOf: values.bestOf,
       semifinalBestOf: values.semifinalBestOf,
       finalBestOf: values.finalBestOf,
-      thirdPlace: values.formatType === "single_elimination" ? values.thirdPlace : "none",
+      thirdPlace: values.formatType === "single_elimination" ? "match" : "none",
       manualOrder: values.manualOrder,
       pots: values.eliminationPots,
       byePlayerIds: values.byePlayerIds,
@@ -410,10 +435,12 @@ export function estimatePhase(
 
   if (formatType === "single_elimination") {
     const bracketSize = nextPowerOfTwo(participants);
+    const thirdPlaceRule = (config as Partial<EliminationConfig>).thirdPlace ?? "match";
+    const thirdPlaceMatch = participants >= 4 && thirdPlaceRule === "match" ? 1 : 0;
     return {
       participants,
       rounds: Math.log2(bracketSize),
-      matches: participants - 1,
+      matches: participants - 1 + thirdPlaceMatch,
       byes: bracketSize - participants,
       alerts: [],
     };
@@ -446,13 +473,19 @@ export function estimatePhase(
   if (formatType === "group_stage") {
     const group = config as Partial<GroupStageConfig>;
     const sizes = groupSizes(participants, group.groupCount ?? 2);
-    const cycles = group.doubleRound ? 2 : 1;
+    const cycles = groupStageCycles({
+      cycles: group.cycles,
+      doubleRound: group.doubleRound ?? false,
+    });
     const largest = Math.max(...sizes);
     return {
       participants,
       rounds: (largest % 2 === 0 ? largest - 1 : largest) * cycles,
       matches: sizes.reduce((sum, size) => sum + (size * (size - 1)) / 2, 0) * cycles,
-      byes: sizes.filter((size) => size % 2 === 1).length,
+      byes: sizes.reduce(
+        (total, size) => total + (size % 2 === 1 ? size * cycles : 0),
+        0
+      ),
       alerts:
         Math.max(...sizes) - Math.min(...sizes) > 0
           ? ["Os grupos terão tamanhos diferentes; a comparação geral deve usar aproveitamento."]

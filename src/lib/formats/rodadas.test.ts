@@ -30,7 +30,9 @@ describe("agruparPartidasPorRodada", () => {
   it("mata-mata: usa os nomes de verdade e esconde folgas estruturais", () => {
     const partidas = gerar("single_elimination", 8);
     const blocos = agruparPartidasPorRodada("single_elimination", partidas);
-    expect(blocos.map((b) => b.titulo)).toEqual(["Quartas de final", "Semifinais", "Final"]);
+    expect(blocos.map((b) => b.titulo)).toEqual([
+      "Quartas de final", "Semifinais", "Disputa de 3º lugar", "Final",
+    ]);
   });
 
   it("mata-mata com 6: a folga não vira partida na tela", () => {
@@ -43,7 +45,7 @@ describe("agruparPartidasPorRodada", () => {
     }
   });
 
-  it("disputa de 3º lugar entra antes da final, que é a ordem de jogo", () => {
+  it("disputa de 3º lugar explícita entra antes da final, que é a ordem de jogo", () => {
     const partidas = gerar("single_elimination", 8, { thirdPlace: "match" });
     const blocos = agruparPartidasPorRodada("single_elimination", partidas);
     expect(blocos.map((b) => b.titulo)).toEqual([

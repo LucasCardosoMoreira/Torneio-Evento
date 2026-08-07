@@ -9,7 +9,10 @@ import {
   buildGroupStageRows,
   formFixedTeams,
 } from "@/lib/formats";
-import type { GroupStageConfig } from "@/lib/formats/groupStage/types";
+import {
+  groupStageCycles,
+  type GroupStageConfig,
+} from "@/lib/formats/groupStage/types";
 import type { FixedDoublesConfig, FixedTeamDefinition } from "@/lib/formats/roundRobin/types";
 import type { SwissConfig } from "@/lib/formats/swiss/types";
 import { Button } from "@/components/ui/button";
@@ -76,12 +79,13 @@ function previewRules(formatType: FormatType, config: FormatConfig): string[] {
     // Quem classifica e quem vai à repescagem está nas rotas, mostradas no
     // FluxoDeFases logo acima — repetir aqui a partir da config era exibir
     // outra fonte, que podia discordar.
-    rules.push(`${values.cycles ?? 1} turno(s).`);
+    const cycles = values.cycles ?? 1;
+    rules.push(`${cycles} partida(s) contra cada ${formatType === "fixed_doubles" ? "dupla" : "adversário"}.`);
   }
   if (formatType === "group_stage") {
     const values = config as GroupStageConfig;
     rules.push(`${values.groupCount} grupo(s).`);
-    rules.push(values.doubleRound ? "Partidas de ida e volta dentro dos grupos." : "Turno único dentro dos grupos.");
+    rules.push(`${groupStageCycles(values)} partida(s) contra cada adversário do mesmo grupo.`);
   }
   if (formatType === "swiss") {
     const values = config as SwissConfig;
@@ -91,7 +95,15 @@ function previewRules(formatType: FormatType, config: FormatConfig): string[] {
   if (formatType === "single_elimination" || formatType === "double_elimination") {
     const values = config as import("@/lib/supabase/types").EliminationConfig;
     rules.push(`Confrontos melhor de ${values.bestOf ?? 1}; semifinais melhor de ${values.semifinalBestOf ?? values.bestOf ?? 1}; final melhor de ${values.finalBestOf ?? values.bestOf ?? 1}.`);
-    if (formatType === "single_elimination") rules.push(`Terceiro lugar: ${values.thirdPlace ?? "não definido"}.`);
+    if (formatType === "single_elimination") {
+      const thirdPlaceLabels = {
+        match: "disputa entre os participantes derrotados nas semifinais",
+        previous_campaign: "melhor campanha anterior entre os semifinalistas",
+        shared: "compartilhado entre os semifinalistas derrotados",
+        none: "não definido",
+      } as const;
+      rules.push(`Terceiro lugar: ${thirdPlaceLabels[values.thirdPlace ?? "match"]}.`);
+    }
     if (formatType === "double_elimination") rules.push(values.allowGrandFinalReset === false ? "Sem partida extra na grande final." : "Partida extra na grande final quando necessária.");
   }
   return rules;

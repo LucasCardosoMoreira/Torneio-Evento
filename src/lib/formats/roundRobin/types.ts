@@ -1,6 +1,9 @@
 import type { StandingAdjustment } from "../adjustments";
 import type { GameSelectionConfig } from "../../games/selection";
 
+export const MIN_MATCHES_PER_OPPONENT = 1;
+export const MAX_MATCHES_PER_OPPONENT = 20;
+
 export type RoundRobinTiebreak =
   | "points"
   | "wins"

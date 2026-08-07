@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildPhaseWriteFields, estimatePhase, phaseRowToFormValues } from "./config";
+import { groupStageCycles, type GroupStageConfig } from "../formats/groupStage/types";
 import type { StageRow } from "../supabase/types";
 
 function stage(patch: Partial<StageRow> = {}): StageRow {
@@ -36,6 +37,7 @@ describe("configuração de fases", () => {
       groupCount: 4,
       distribution: "random",
       doubleRound: true,
+      cycles: 2,
       allowDraw: true,
       bestRemaining: 2,
     });
@@ -91,14 +93,58 @@ describe("configuração de fases", () => {
     expect(result).toMatchObject({ ok: true, fields: { advance_count: null } });
   });
 
-  it("estima mata-mata com sete participantes sem criar partida falsa para a folga", () => {
+  it("estima mata-mata com terceiro lugar ativo e sem criar partida falsa para a folga", () => {
     expect(estimatePhase(7, "single_elimination", {})).toEqual({
       participants: 7,
       rounds: 3,
-      matches: 6,
+      matches: 7,
       byes: 1,
       alerts: [],
     });
+  });
+
+  it("carrega ida e volta legada como dois encontros por adversário", () => {
+    const legacy = stage({
+      format_config: {
+        ...(stage().format_config as Record<string, unknown>),
+        cycles: undefined,
+        doubleRound: true,
+      } as StageRow["format_config"],
+    });
+    expect(phaseRowToFormValues(legacy).cycles).toBe(2);
+  });
+
+  it("persiste e estima três encontros por adversário nos grupos", () => {
+    const values = { ...phaseRowToFormValues(stage()), groupCount: 2, cycles: 3 };
+    const result = buildPhaseWriteFields(values, true);
+    expect(result).toMatchObject({
+      ok: true,
+      fields: { format_config: { cycles: 3, doubleRound: false } },
+    });
+    if (!result.ok) throw new Error(result.message);
+    expect(groupStageCycles(result.fields.format_config as GroupStageConfig)).toBe(3);
+    expect(estimatePhase(8, "group_stage", result.fields.format_config))
+      .toMatchObject({ rounds: 9, matches: 36 });
+  });
+
+  it("conta uma folga por participante e por ciclo em grupo ímpar", () => {
+    expect(estimatePhase(5, "group_stage", {
+      groupCount: 1,
+      distribution: "seeded",
+      cycles: 3,
+      doubleRound: false,
+      pointsWin: 3,
+      pointsDraw: 1,
+      pointsLoss: 0,
+      allowDraw: false,
+      qualifyPerGroup: 2,
+      bestRemaining: 0,
+    })).toMatchObject({ rounds: 15, matches: 30, byes: 15 });
+  });
+
+  it.each([0, 1.5, 21])("recusa %s encontros por adversário", (cycles) => {
+    const result = buildPhaseWriteFields({ ...phaseRowToFormValues(stage()), cycles }, true);
+    expect(result).toMatchObject({ ok: false });
   });
 
   it("estima grupos desiguais e avisa sobre a comparação geral", () => {

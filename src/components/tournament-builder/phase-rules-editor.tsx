@@ -3,7 +3,11 @@
 import { GameSelectionConfigEditor } from "@/components/tournament/game-selection-config-editor";
 import { Collapsible } from "@/components/ui/collapsible";
 import { Field, inputClass } from "@/components/ui";
-import type { RoundRobinTiebreak } from "@/lib/formats/roundRobin/types";
+import {
+  MAX_MATCHES_PER_OPPONENT,
+  MIN_MATCHES_PER_OPPONENT,
+  type RoundRobinTiebreak,
+} from "@/lib/formats/roundRobin/types";
 import type { DoublesTiebreak } from "@/lib/formats/roundRobinDoubles/standings";
 import type { SwissTiebreak } from "@/lib/formats/swiss/types";
 import { minimumBestOfForGameSelection } from "@/lib/games/selection";
@@ -244,25 +248,39 @@ export function PhaseRulesEditor({
               <option value="manual">Resolver manualmente</option>
             </select>
           </Field>
-          <label className="flex min-h-12 items-center gap-3 rounded-lg border border-border-default p-3 text-sm text-text-secondary sm:col-span-2">
+          <Field
+            label="Partidas contra cada adversário"
+            hint="Dentro do grupo: 1 = uma vez; 2 = ida e volta; 3 ou mais = novos encontros."
+          >
             <input
-              type="checkbox"
-              className="h-5 w-5 accent-brand-cyan"
-              checked={phase.doubleRound}
-              onChange={(event) => onChange({ doubleRound: event.target.checked })}
+              type="number"
+              inputMode="numeric"
+              min={MIN_MATCHES_PER_OPPONENT}
+              max={MAX_MATCHES_PER_OPPONENT}
+              value={phase.cycles}
+              onChange={(event) => {
+                const cycles = Number(event.target.value);
+                onChange({ cycles, doubleRound: cycles === 2 });
+              }}
+              className={inputClass}
             />
-            Partidas de ida e volta dentro dos grupos
-          </label>
+          </Field>
         </div>
       )}
 
       {(phase.formatType === "round_robin" || phase.formatType === "fixed_doubles") && (
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Quantidade de turnos">
+          <Field
+            label={phase.formatType === "fixed_doubles"
+              ? "Partidas contra cada dupla"
+              : "Partidas contra cada adversário"}
+            hint="1 = uma vez; 2 = ida e volta; use até 20 encontros."
+          >
             <input
               type="number"
-              min={1}
-              max={20}
+              inputMode="numeric"
+              min={MIN_MATCHES_PER_OPPONENT}
+              max={MAX_MATCHES_PER_OPPONENT}
               value={phase.cycles}
               onChange={(event) => onChange({ cycles: Number(event.target.value) })}
               className={inputClass}
@@ -409,20 +427,12 @@ export function PhaseRulesEditor({
             </Field>
           )}
           {phase.formatType === "single_elimination" && (
-            <Field label="Terceiro lugar">
-              <select
-                value={phase.thirdPlace}
-                onChange={(event) =>
-                  onChange({ thirdPlace: event.target.value as PhaseDraft["thirdPlace"] })
-                }
-                className={inputClass}
-              >
-                <option value="none">Não definir</option>
-                <option value="match">Disputa entre semifinalistas</option>
-                <option value="previous_campaign">Campanha anterior</option>
-                <option value="shared">Compartilhado</option>
-              </select>
-            </Field>
+            <div className="rounded-xl border border-brand-cyan/30 bg-brand-cyan/5 p-3 sm:col-span-2">
+              <p className="text-sm font-semibold text-text-primary">Disputa de terceiro lugar ativa</p>
+              <p className="mt-1 text-xs leading-5 text-text-secondary">
+                Os dois participantes derrotados nas semifinais disputam o terceiro lugar. A partida é criada automaticamente quando houver pelo menos quatro participantes.
+              </p>
+            </div>
           )}
           {phase.formatType === "double_elimination" && (
             <label className="flex min-h-12 items-center gap-3 rounded-lg border border-border-default p-3 text-sm text-text-secondary sm:col-span-2">

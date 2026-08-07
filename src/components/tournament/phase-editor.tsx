@@ -15,7 +15,11 @@ import type { Rota } from "@/lib/routing/types";
 import { descreverVagasDeGrupos, vagasQueAvancam } from "@/lib/routing/vagasDeGrupos";
 import { descreverFaixa } from "@/lib/routing/ordem";
 import type { SwissTiebreak } from "@/lib/formats/swiss/types";
-import type { RoundRobinTiebreak } from "@/lib/formats/roundRobin/types";
+import {
+  MAX_MATCHES_PER_OPPONENT,
+  MIN_MATCHES_PER_OPPONENT,
+  type RoundRobinTiebreak,
+} from "@/lib/formats/roundRobin/types";
 import type { DoublesTiebreak } from "@/lib/formats/roundRobinDoubles/standings";
 import { GameSelectionConfigEditor } from "@/components/tournament/game-selection-config-editor";
 import { minimumBestOfForGameSelection } from "@/lib/games/selection";
@@ -273,11 +277,17 @@ export function PhaseEditor({
 
           {(values.formatType === "round_robin" || values.formatType === "fixed_doubles") && (
             <>
-              <Field label="Quantidade de turnos" hint="1 para turno único; 2 para ida e volta.">
+              <Field
+                label={values.formatType === "fixed_doubles"
+                  ? "Partidas contra cada dupla"
+                  : "Partidas contra cada adversário"}
+                hint="1 = uma vez; 2 = ida e volta; use até 20 encontros."
+              >
                 <input
                   type="number"
-                  min={1}
-                  max={20}
+                  inputMode="numeric"
+                  min={MIN_MATCHES_PER_OPPONENT}
+                  max={MAX_MATCHES_PER_OPPONENT}
                   value={values.cycles}
                   onChange={(event) => setField(setValues, "cycles", Number(event.target.value))}
                   className={inputClass}
@@ -349,16 +359,12 @@ export function PhaseEditor({
                   onChange={(event) => setField(setValues, "finalBestOf", Number(event.target.value))} className={inputClass} />
               </Field>
               {values.formatType === "single_elimination" && (
-                <Field label="Terceiro lugar">
-                  <select value={values.thirdPlace}
-                    onChange={(event) => setField(setValues, "thirdPlace", event.target.value as PhaseFormValues["thirdPlace"])}
-                    className={inputClass}>
-                    <option value="match">Disputa entre os perdedores das semifinais</option>
-                    <option value="previous_campaign">Campanha anterior</option>
-                    <option value="shared">Terceiro lugar compartilhado</option>
-                    <option value="none">Não definir</option>
-                  </select>
-                </Field>
+                <div className="rounded-xl border border-brand-cyan/30 bg-brand-cyan/5 p-3 sm:col-span-2">
+                  <p className="text-sm font-semibold text-text-primary">Disputa de terceiro lugar ativa</p>
+                  <p className="mt-1 text-xs leading-5 text-text-secondary">
+                    Os dois participantes derrotados nas semifinais disputam o terceiro lugar. A partida é criada automaticamente quando houver pelo menos quatro participantes.
+                  </p>
+                </div>
               )}
               {!isFirstStage && (
                 <Field label="Participantes com vaga direta" hint="Entram nesta fase sem disputar a anterior.">
@@ -412,6 +418,27 @@ export function PhaseEditor({
                   <option value="disabled">Não comparar</option>
                   <option value="manual">Resolver manualmente</option>
                 </select>
+              </Field>
+              <Field
+                label="Partidas contra cada adversário"
+                hint="Dentro do grupo: 1 = uma vez; 2 = ida e volta; 3 ou mais = novos encontros."
+              >
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={MIN_MATCHES_PER_OPPONENT}
+                  max={MAX_MATCHES_PER_OPPONENT}
+                  value={values.cycles}
+                  onChange={(event) => {
+                    const cycles = Number(event.target.value);
+                    setValues((current) => ({
+                      ...current,
+                      cycles,
+                      doubleRound: cycles === 2,
+                    }));
+                  }}
+                  className={inputClass}
+                />
               </Field>
               {/*
                 "Classificados por grupo" e "Melhores restantes" não são mais
@@ -591,17 +618,6 @@ export function PhaseEditor({
         </div>
 
         <div className="mt-4 space-y-3 rounded-lg border border-border-default bg-surface-secondary p-3">
-          {values.formatType === "group_stage" && (
-            <label className="flex items-start gap-2 text-sm text-text-secondary">
-              <input
-                type="checkbox"
-                className="mt-1"
-                checked={values.doubleRound}
-                onChange={(event) => setField(setValues, "doubleRound", event.target.checked)}
-              />
-              Ida e volta dentro de cada grupo
-            </label>
-          )}
           {values.formatType === "fixed_doubles" && (
             <label className="flex items-start gap-2 text-sm text-text-secondary">
               <input

@@ -1,4 +1,10 @@
-import type { Group, GroupResult, GroupStageConfig, GroupStanding } from "./types";
+import {
+  groupStageCycles,
+  type Group,
+  type GroupResult,
+  type GroupStageConfig,
+  type GroupStanding,
+} from "./types";
 import { computeRoundRobinStandings } from "../roundRobin/standings";
 import { DEFAULT_ROUND_ROBIN_CONFIG } from "../roundRobin/types";
 
@@ -31,7 +37,7 @@ export function computeGroupStandings(
     })),
     {
       ...DEFAULT_ROUND_ROBIN_CONFIG,
-      cycles: config.doubleRound ? 2 : 1,
+      cycles: groupStageCycles(config),
       pointsWin: config.pointsWin,
       pointsDraw: config.pointsDraw,
       pointsLoss: config.pointsLoss,

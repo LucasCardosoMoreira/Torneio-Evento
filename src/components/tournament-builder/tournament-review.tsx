@@ -92,6 +92,21 @@ export function TournamentReview({
                 <div className="min-w-0 flex-1">
                   <h4 className="font-semibold text-text-primary">{phase.name}</h4>
                   <p className="mt-0.5 text-xs text-text-muted">{formatLabel(phase.formatType)}</p>
+                  {["round_robin", "fixed_doubles", "group_stage"].includes(phase.formatType) && (
+                    <p className="mt-1 text-xs font-medium text-brand-cyan">
+                      {phase.cycles} partida(s) contra cada {phase.formatType === "fixed_doubles" ? "dupla" : "adversário"}
+                    </p>
+                  )}
+                  {phase.formatType === "single_elimination" && (
+                    <p className="mt-1 text-xs font-medium text-brand-cyan">
+                      Terceiro lugar entre os derrotados das semifinais
+                    </p>
+                  )}
+                  {phase.formatType === "double_elimination" && (
+                    <p className="mt-1 text-xs font-medium text-brand-cyan">
+                      Terceiro lugar definido pela chave de repescagem
+                    </p>
+                  )}
                   {phaseRoutes.length > 0 && (
                     <ul className="mt-3 space-y-1.5">
                       {phaseRoutes.map((route) => (

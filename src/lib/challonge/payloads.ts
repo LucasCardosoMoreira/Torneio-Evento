@@ -1,4 +1,8 @@
-import type { GroupStageConfig } from "../formats/groupStage/types";
+import { groupStageCycles, type GroupStageConfig } from "../formats/groupStage/types";
+import {
+  MAX_MATCHES_PER_OPPONENT,
+  MIN_MATCHES_PER_OPPONENT,
+} from "../formats/roundRobin/types";
 import type { SwissConfig } from "../formats/swiss/types";
 import type {
   ChallongeGroupStageOptions,
@@ -31,8 +35,18 @@ function tournamentTypeForElimination(stage: ChallongeStageInput): ChallongeTour
 
 function validateGroupConfig(config: GroupStageConfig): string[] {
   const reasons: string[] = [];
+  const cycles = groupStageCycles(config);
   if (!isPositiveInteger(config.groupCount)) reasons.push("A quantidade de grupos é inválida.");
   if (!isPositiveInteger(config.qualifyPerGroup)) reasons.push("A quantidade de classificados por grupo é inválida.");
+  if (
+    !Number.isInteger(cycles) ||
+    cycles < MIN_MATCHES_PER_OPPONENT ||
+    cycles > MAX_MATCHES_PER_OPPONENT
+  ) {
+    reasons.push(
+      `As partidas contra cada adversário devem ficar entre ${MIN_MATCHES_PER_OPPONENT} e ${MAX_MATCHES_PER_OPPONENT}.`
+    );
+  }
   if (config.bestRemaining !== 0) {
     reasons.push("A classificação de melhores não classificados deve continuar no motor do EVENTO.");
   }
@@ -44,7 +58,7 @@ function validateGroupConfig(config: GroupStageConfig): string[] {
 
 function roundRobinOptions(config: GroupStageConfig): ChallongeRoundRobinOptions {
   return {
-    iterations: config.doubleRound ? 2 : 1,
+    iterations: groupStageCycles(config),
     pts_for_game_win: 0,
     pts_for_game_tie: 0,
     pts_for_match_win: config.pointsWin,
@@ -70,7 +84,7 @@ function groupStageOptions(
     stage_type: "round robin",
     group_size: participantCount / config.groupCount,
     participant_count_to_advance_per_group: config.qualifyPerGroup,
-    rr_iterations: config.doubleRound ? 2 : 1,
+    rr_iterations: groupStageCycles(config),
     rr_pts_for_game_win: 0,
     rr_pts_for_game_tie: 0,
     rr_pts_for_match_win: config.pointsWin,
@@ -273,4 +287,3 @@ export function buildChallongeMatchResultDocument(
     },
   };
 }
-

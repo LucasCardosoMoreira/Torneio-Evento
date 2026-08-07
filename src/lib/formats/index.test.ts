@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildInitialMatchRows,
+  buildGroupStageRows,
   matchRowsToSingleEliminationBracket,
   matchRowsToDoubleEliminationBracket,
   bracketMatchesToRowUpdates,
@@ -8,6 +9,7 @@ import {
   recordSingleEliminationResult,
   recordDoubleEliminationResult,
 } from "./index";
+import { DEFAULT_GROUP_STAGE_CONFIG } from "./groupStage/types";
 import type { MatchRow } from "../supabase/types";
 
 /** Simulates rows coming back from Postgres: real DB ids + a jsonb round-trip. */
@@ -77,6 +79,40 @@ describe("formatos de pontos corridos completos", () => {
       return [participants.team0, participants.team1];
     });
     expect(new Set(teams.map((team) => team.join("+"))).size).toBe(3);
+  });
+
+  it("repete três vezes o confronto entre cada dupla fixa", () => {
+    const rows = buildInitialMatchRows("t", "s", "fixed_doubles", ["A", "B", "C", "D"], [], {
+      cycles: 3, pointsWin: 3, pointsDraw: 1, pointsLoss: 0, pointsWo: 3,
+      allowDraw: true, tiebreakers: ["points"], qualifyCount: 0, repechageCount: 0,
+      formation: "seeded", teams: [], individualStandings: false,
+    });
+
+    expect(rows).toHaveLength(3);
+    expect(new Set(rows.map((row) => row.round))).toEqual(new Set([1, 2, 3]));
+  });
+
+  it("persiste três ciclos de grupos com rodadas e IDs únicos", () => {
+    const { rows } = buildGroupStageRows(
+      "t",
+      "s",
+      ["A", "B", "C", "D"],
+      [],
+      { ...DEFAULT_GROUP_STAGE_CONFIG, groupCount: 1, cycles: 3 }
+    );
+
+    expect(rows).toHaveLength(18);
+    expect(new Set(rows.map((row) => row.external_id)).size).toBe(rows.length);
+    expect(new Set(rows.map((row) => row.round))).toEqual(new Set([1, 2, 3, 4, 5, 6, 7, 8, 9]));
+    expect(new Set(rows.map((row) => (row.format_data as { cycle: number }).cycle))).toEqual(
+      new Set([1, 2, 3])
+    );
+    for (const round of new Set(rows.map((row) => row.round))) {
+      const participants = rows
+        .filter((row) => row.round === round)
+        .flatMap((row) => Object.values(row.participants));
+      expect(new Set(participants).size).toBe(participants.length);
+    }
   });
 
   it("usa diretamente em duplas um jogo cadastrado como 1x1", () => {
@@ -179,6 +215,21 @@ describe("formatos de pontos corridos completos", () => {
 });
 
 describe("DB row <-> in-memory bracket round-trip — single elimination", () => {
+  it("cria por padrão a disputa entre os perdedores das semifinais", () => {
+    const rows = buildInitialMatchRows(
+      "t1",
+      "s1",
+      "single_elimination",
+      ["P1", "P2", "P3", "P4"],
+      [{ id: "jogo-da-semifinal", modeConfig: { semifinalOnly: true } }],
+      { semifinalBestOf: 3 }
+    );
+    expect(rows.find((row) => row.external_id === "TERCEIRO-LUGAR")).toMatchObject({
+      game_id: "jogo-da-semifinal",
+      format_data: { thirdPlace: true, bestOf: 3 },
+    });
+  });
+
   it("propagates a recorded winner into the next round's row update", () => {
     const players = ["P1", "P2", "P3", "P4"];
     const newRows = buildInitialMatchRows("t1", "s1", "single_elimination", players);

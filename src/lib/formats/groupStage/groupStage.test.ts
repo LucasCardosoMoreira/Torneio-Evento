@@ -123,6 +123,23 @@ describe("generateGroupMatches", () => {
     expect(reverse).toBeDefined();
   });
 
+  it("permite três encontros entre cada par dentro do grupo", () => {
+    const groups = distributeIntoGroups(entrants(4), { ...config, groupCount: 1 });
+    const matches = generateGroupMatches(groups, { ...config, cycles: 3 });
+    expect(matches).toHaveLength(18);
+    expect(new Set(matches.map((match) => match.round))).toEqual(
+      new Set([1, 2, 3, 4, 5, 6, 7, 8, 9])
+    );
+
+    const meetings = new Map<string, number>();
+    for (const match of matches) {
+      const key = [match.p0, match.p1].sort().join("|");
+      meetings.set(key, (meetings.get(key) ?? 0) + 1);
+    }
+    expect([...meetings.values()]).toEqual(Array(6).fill(3));
+    expect(new Set(matches.map((match) => match.cycle))).toEqual(new Set([1, 2, 3]));
+  });
+
   it("handles an odd group by giving a bye instead of an invalid match", () => {
     const groups = distributeIntoGroups(entrants(5), { ...config, groupCount: 1 });
     const matches = generateGroupMatches(groups, config);

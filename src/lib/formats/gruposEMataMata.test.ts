@@ -87,7 +87,8 @@ describe("torneio de grupos + mata-mata, do assistente até as partidas", () => 
 
     // E o mata-mata realmente nasce com esses 4.
     const chave = buildInitialMatchRows("t", "mata", "single_elimination", avancam!.participantes, [], {});
-    expect(chave).toHaveLength(3); // 2 semis + final
+    expect(chave).toHaveLength(4); // 2 semis + terceiro lugar + final
+    expect(chave.some((partida) => partida.external_id === "TERCEIRO-LUGAR")).toBe(true);
     const naChave = new Set(
       chave.flatMap((m) => {
         const p = m.participants as { p0: string | null; p1: string | null };

@@ -1,4 +1,9 @@
-import type { RoundRobinPairing, RoundRobinSchedule } from "./types";
+import {
+  MAX_MATCHES_PER_OPPONENT,
+  MIN_MATCHES_PER_OPPONENT,
+  type RoundRobinPairing,
+  type RoundRobinSchedule,
+} from "./types";
 
 /** Método do círculo: ninguém disputa duas partidas na mesma rodada. */
 export function generateRoundRobinSchedule(
@@ -6,8 +11,14 @@ export function generateRoundRobinSchedule(
   cycles = 1
 ): RoundRobinSchedule {
   if (participantIds.length < 2) throw new Error("Pontos corridos exige ao menos 2 participantes.");
-  if (!Number.isInteger(cycles) || cycles < 1 || cycles > 20) {
-    throw new Error("A quantidade de turnos deve ficar entre 1 e 20.");
+  if (
+    !Number.isInteger(cycles) ||
+    cycles < MIN_MATCHES_PER_OPPONENT ||
+    cycles > MAX_MATCHES_PER_OPPONENT
+  ) {
+    throw new Error(
+      `As partidas contra cada adversário devem ficar entre ${MIN_MATCHES_PER_OPPONENT} e ${MAX_MATCHES_PER_OPPONENT}.`
+    );
   }
   if (new Set(participantIds).size !== participantIds.length) {
     throw new Error("Um participante não pode aparecer duas vezes na mesma fase.");
@@ -62,4 +73,3 @@ export function generateRoundRobinSchedule(
 
   return { rounds: roundsPerCycle * cycles, pairings, byes };
 }
-

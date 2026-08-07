@@ -1,6 +1,10 @@
 import type { DoublesTiebreak } from "@/lib/formats/roundRobinDoubles/standings";
+import { MAX_GENERATED_MATCHES_PER_STAGE } from "@/lib/limits";
+import { estimatePhase } from "@/lib/phases/config";
 import {
   DEFAULT_ROUND_ROBIN_CONFIG,
+  MAX_MATCHES_PER_OPPONENT,
+  MIN_MATCHES_PER_OPPONENT,
   type RoundRobinTiebreak,
 } from "@/lib/formats/roundRobin/types";
 import type { SwissFirstRound, SwissTiebreak } from "@/lib/formats/swiss/types";
@@ -13,7 +17,9 @@ import {
   distribuicaoDeVagas,
   vagasQueAvancam,
 } from "@/lib/routing/vagasDeGrupos";
-import type { Rota } from "@/lib/routing/types";
+import { draftPhaseId } from "@/lib/routing/creation";
+import type { FaseDoFluxo, Rota } from "@/lib/routing/types";
+import { preverParticipantes } from "@/lib/routing/validate";
 import type { FormatConfig, FormatType } from "@/lib/supabase/types";
 
 export type PhaseDraft = {
@@ -163,7 +169,7 @@ export function newTournamentPhase(index: number): PhaseDraft {
     bestOf: 1,
     semifinalBestOf: 1,
     finalBestOf: 1,
-    thirdPlace: "none",
+    thirdPlace: "match",
     eliminationDistribution: "seeded",
     byeAssignment: "best_ranked",
     directEntryCount: 0,
@@ -180,6 +186,100 @@ export function cloneTournamentPhase(phase: PhaseDraft, name?: string): PhaseDra
     doublesTiebreakers: [...phase.doublesTiebreakers],
     gameSelection: { ...phase.gameSelection },
   };
+}
+
+/** Recupera rascunhos anteriores sem perder a antiga opção de ida e volta. */
+export function normalizeTournamentPhaseDraft(
+  value: Partial<PhaseDraft> | null | undefined,
+  index: number
+): PhaseDraft {
+  const defaults = newTournamentPhase(index);
+  const phase = value && typeof value === "object" ? value : {};
+  const merged = { ...defaults, ...phase };
+  const legacyDoubleRound = merged.formatType === "group_stage" &&
+    phase.doubleRound === true &&
+    (phase.cycles === undefined || phase.cycles === 1);
+  const cycles = legacyDoubleRound ? 2 : merged.cycles;
+
+  return {
+    ...merged,
+    cycles,
+    doubleRound: merged.formatType === "group_stage" ? cycles === 2 : merged.doubleRound,
+    thirdPlace: merged.formatType === "single_elimination" ? "match" : merged.thirdPlace,
+    swissTiebreakers: phase.swissTiebreakers
+      ? [...phase.swissTiebreakers]
+      : [...defaults.swissTiebreakers],
+    tiebreakers: phase.tiebreakers ? [...phase.tiebreakers] : [...defaults.tiebreakers],
+    doublesTiebreakers: phase.doublesTiebreakers
+      ? [...phase.doublesTiebreakers]
+      : [...defaults.doublesTiebreakers],
+    gameSelection: { ...defaults.gameSelection, ...phase.gameSelection },
+  };
+}
+
+export function phaseDraftRuleProblems(phase: PhaseDraft, index: number): string[] {
+  if (
+    ["round_robin", "fixed_doubles", "group_stage"].includes(phase.formatType) &&
+    (!Number.isInteger(phase.cycles) ||
+      phase.cycles < MIN_MATCHES_PER_OPPONENT ||
+      phase.cycles > MAX_MATCHES_PER_OPPONENT)
+  ) {
+    return [
+      `Fase ${index + 1}: as partidas contra cada adversário devem ficar entre ${MIN_MATCHES_PER_OPPONENT} e ${MAX_MATCHES_PER_OPPONENT}.`,
+    ];
+  }
+  return [];
+}
+
+/** Impede criar uma configuração que a API recusaria somente na geração. */
+export function phaseDraftMatchLimitProblems(
+  phases: PhaseDraft[],
+  routes: Rota[],
+  initialParticipants: number
+): string[] {
+  if (initialParticipants < 2) return [];
+
+  const flowPhases: FaseDoFluxo[] = phases.map((phase, index) => ({
+    id: draftPhaseId(index),
+    nome: phase.name || `Fase ${index + 1}`,
+    ordem: index + 1,
+    formato: phase.formatType,
+    grupos: phase.formatType === "group_stage" ? phase.groupCount : null,
+  }));
+  const participantsByPhase = preverParticipantes(flowPhases, routes, initialParticipants);
+  const directEntriesByPhase = phases.map((phase, index) => {
+    if (
+      index === 0 ||
+      !["single_elimination", "double_elimination"].includes(phase.formatType) ||
+      !Number.isFinite(phase.directEntryCount)
+    ) {
+      return 0;
+    }
+    return Math.max(0, Math.trunc(phase.directEntryCount));
+  });
+  const directEntriesFromInitialStage = directEntriesByPhase.reduce(
+    (total, count) => total + count,
+    0
+  );
+
+  return phases.flatMap((phase, index) => {
+    if (phaseDraftRuleProblems(phase, index).length > 0) return [];
+    const routedParticipants = participantsByPhase.get(draftPhaseId(index)) ?? 0;
+    const participants = index === 0
+      ? Math.max(0, routedParticipants - directEntriesFromInitialStage)
+      : routedParticipants + directEntriesByPhase[index];
+    if (participants < 2) return [];
+    const estimate = estimatePhase(
+      participants,
+      phase.formatType,
+      phaseConfigFor(phase, index, routes)
+    );
+    if (estimate.matches <= MAX_GENERATED_MATCHES_PER_STAGE) return [];
+
+    return [
+      `Fase ${index + 1}: esta configuração geraria ${estimate.matches.toLocaleString("pt-BR")} partidas, acima do limite de ${MAX_GENERATED_MATCHES_PER_STAGE.toLocaleString("pt-BR")} por fase. Reduza participantes, grupos ou repetições.`,
+    ];
+  });
 }
 
 export function phaseConfigFor(
@@ -221,7 +321,7 @@ export function phaseConfigFor(
       bestOf: phase.bestOf,
       semifinalBestOf: phase.semifinalBestOf,
       finalBestOf: phase.finalBestOf,
-      thirdPlace: phase.thirdPlace,
+      thirdPlace: phase.formatType === "single_elimination" ? "match" : "none",
       distribution: phase.eliminationDistribution,
       byeAssignment: phase.byeAssignment,
       directEntryCount: phase.directEntryCount,
@@ -257,7 +357,8 @@ export function phaseConfigFor(
       ...matchRules,
       groupCount: phase.groupCount,
       distribution: phase.distribution,
-      doubleRound: phase.doubleRound,
+      cycles: phase.cycles,
+      doubleRound: phase.cycles === 2,
       pointsWin: phase.pointsPerWin,
       pointsDraw: phase.pointsDraw,
       pointsLoss: phase.pointsLoss,

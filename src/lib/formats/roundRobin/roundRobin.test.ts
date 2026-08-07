@@ -22,6 +22,19 @@ describe("pontos corridos", () => {
     expect(schedule.pairings).toContainEqual(expect.objectContaining({ p0: first.p1, p1: first.p0, leg: 2 }));
   });
 
+  it("permite definir três encontros entre cada par", () => {
+    const schedule = generateRoundRobinSchedule(["A", "B", "C", "D"], 3);
+    expect(schedule.rounds).toBe(9);
+    expect(schedule.pairings).toHaveLength(18);
+
+    const meetings = new Map<string, number>();
+    for (const pairing of schedule.pairings) {
+      const key = [pairing.p0, pairing.p1].sort().join("|");
+      meetings.set(key, (meetings.get(key) ?? 0) + 1);
+    }
+    expect([...meetings.values()]).toEqual(Array(6).fill(3));
+  });
+
   it("equilibra folgas quando a quantidade é ímpar", () => {
     const schedule = generateRoundRobinSchedule(["A", "B", "C", "D", "E"]);
     const rests = Object.values(schedule.byes).flat();

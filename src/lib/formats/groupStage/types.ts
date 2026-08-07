@@ -14,7 +14,9 @@ export type UnequalGroupComparison =
 export interface GroupStageConfig {
   groupCount: number;
   distribution: GroupDistribution;
-  /** Ida e volta: every pair inside a group meets twice. */
+  /** Quantas vezes cada par de participantes se enfrenta dentro do grupo. */
+  cycles?: number;
+  /** Compatibilidade com configurações antigas: true equivale a 2 ciclos. */
   doubleRound: boolean;
   pointsWin: number;
   pointsDraw: number;
@@ -44,6 +46,7 @@ export interface GroupStageConfig {
 export const DEFAULT_GROUP_STAGE_CONFIG: GroupStageConfig = {
   groupCount: 2,
   distribution: "seeded",
+  cycles: 1,
   doubleRound: false,
   pointsWin: 3,
   pointsDraw: 1,
@@ -82,6 +85,15 @@ export interface GroupMatch {
   position: number;
   p0: string;
   p1: string;
+  cycle: number;
+}
+
+/** Lê o contador novo sem quebrar fases antigas que só gravavam ida/volta. */
+export function groupStageCycles(
+  config: Pick<GroupStageConfig, "cycles" | "doubleRound">
+): number {
+  if (config.doubleRound && (config.cycles === undefined || config.cycles === 1)) return 2;
+  return config.cycles ?? 1;
 }
 
 export interface GroupResult {

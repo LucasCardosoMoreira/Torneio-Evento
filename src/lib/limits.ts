@@ -20,3 +20,6 @@ export const LIMITS = {
   swissRounds: 20,
   advanceCount: 512,
 } as const;
+
+/** Limite operacional do endpoint que persiste uma fase gerada. */
+export const MAX_GENERATED_MATCHES_PER_STAGE = 20_000;

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { isTournamentOrganizer } from "@/lib/auth/session";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 import { participantsMatchFormat } from "@/lib/formats/participantSchema";
+import { MAX_GENERATED_MATCHES_PER_STAGE } from "@/lib/limits";
 
 export const runtime = "nodejs";
 
@@ -27,7 +28,13 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Configuração de geração inválida." }, { status: 400 });
   }
 
-  if (!uuid(body.tournamentId) || !uuid(body.stageId) || !Array.isArray(body.matches) || body.matches.length < 1 || body.matches.length > 20000) {
+  if (
+    !uuid(body.tournamentId) ||
+    !uuid(body.stageId) ||
+    !Array.isArray(body.matches) ||
+    body.matches.length < 1 ||
+    body.matches.length > MAX_GENERATED_MATCHES_PER_STAGE
+  ) {
     return NextResponse.json({ error: "Configuração de geração inválida." }, { status: 400 });
   }
   if (!(await isTournamentOrganizer(body.tournamentId))) {

@@ -1,4 +1,15 @@
-import type { Group, GroupEntrant, GroupMatch, GroupStageConfig, PotDraw } from "./types";
+import {
+  groupStageCycles,
+  type Group,
+  type GroupEntrant,
+  type GroupMatch,
+  type GroupStageConfig,
+  type PotDraw,
+} from "./types";
+import {
+  MAX_MATCHES_PER_OPPONENT,
+  MIN_MATCHES_PER_OPPONENT,
+} from "../roundRobin/types";
 
 const GROUP_NAMES = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
@@ -168,6 +179,16 @@ export function generateGroupMatches(
   config: GroupStageConfig
 ): GroupMatch[] {
   const matches: GroupMatch[] = [];
+  const cycles = groupStageCycles(config);
+  if (
+    !Number.isInteger(cycles) ||
+    cycles < MIN_MATCHES_PER_OPPONENT ||
+    cycles > MAX_MATCHES_PER_OPPONENT
+  ) {
+    throw new Error(
+      `As partidas contra cada adversário devem ficar entre ${MIN_MATCHES_PER_OPPONENT} e ${MAX_MATCHES_PER_OPPONENT}.`
+    );
+  }
 
   for (const group of groups) {
     const members = [...group.memberIds];
@@ -180,26 +201,35 @@ export function generateGroupMatches(
     const fixed = members[0];
     let position = 0;
 
+    const cycleRounds: Array<Array<{ p0: string; p1: string }>> = [];
     for (let round = 1; round <= roundsCount; round++) {
       const arranged = [fixed, ...rotating];
+      const roundPairs: Array<{ p0: string; p1: string }> = [];
       for (let i = 0; i < n / 2; i++) {
         const a = arranged[i];
         const b = arranged[n - 1 - i];
         if (a === "__BYE__" || b === "__BYE__") continue;
-        position++;
-        matches.push({ groupIndex: group.index, round, position, p0: a, p1: b });
-        if (config.doubleRound) {
+        roundPairs.push({ p0: a, p1: b });
+      }
+      cycleRounds.push(roundPairs);
+      rotating = [rotating[rotating.length - 1], ...rotating.slice(0, -1)];
+    }
+
+    for (let cycle = 1; cycle <= cycles; cycle++) {
+      cycleRounds.forEach((roundPairs, roundIndex) => {
+        const round = (cycle - 1) * roundsCount + roundIndex + 1;
+        for (const pair of roundPairs) {
           position++;
           matches.push({
             groupIndex: group.index,
-            round: round + roundsCount,
+            round,
             position,
-            p0: b,
-            p1: a,
+            p0: cycle % 2 === 1 ? pair.p0 : pair.p1,
+            p1: cycle % 2 === 1 ? pair.p1 : pair.p0,
+            cycle,
           });
         }
-      }
-      rotating = [rotating[rotating.length - 1], ...rotating.slice(0, -1)];
+      });
     }
   }
 
